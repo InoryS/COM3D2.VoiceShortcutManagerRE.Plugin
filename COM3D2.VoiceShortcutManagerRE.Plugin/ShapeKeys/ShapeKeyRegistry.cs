@@ -3,10 +3,14 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Logging;
-using UnityEngine;
 
 namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
 {
+    /// <summary>
+    /// Lean morph registry modeled after COM3D2.ShapekeyMaster: only tracks live TMorph instances
+    /// and offers static lookup helpers. Values are applied directly from the FixBlendValues / FixBlendValues_Face
+    /// harmony prefixes by looking up morph.hash, with no pre-bound binding tables.
+    /// </summary>
     internal sealed class ShapeKeyRegistry
     {
         private const BindingFlags DeclaredInstanceFlags =
@@ -27,13 +31,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
 
         private readonly ManualLogSource _logger;
         private readonly HashSet<TMorph> _activeMorphs = new HashSet<TMorph>();
-        private readonly Dictionary<TMorph, MorphBindingEntry> _morphBindings = new Dictionary<TMorph, MorphBindingEntry>();
-        private readonly Dictionary<TMorph, Dictionary<int, float>> _originalValues = new Dictionary<TMorph, Dictionary<int, float>>();
-
-        // Reusable scratch buffers to keep rebuild/prune passes low-GC.
         private readonly List<TMorph> _pruneBuffer = new List<TMorph>(16);
-        private readonly HashSet<int> _stillBoundIndicesScratch = new HashSet<int>();
-        private readonly List<int> _releaseIndexBuffer = new List<int>(8);
         private readonly List<TBodySkin> _skinBuffer = new List<TBodySkin>(64);
 
         public ShapeKeyRegistry(ManualLogSource logger)
@@ -44,6 +42,18 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
         public int ActiveMorphCount
         {
             get { return _activeMorphs.Count; }
+        }
+
+        public void CopyActiveMorphsTo(List<TMorph> buffer)
+        {
+            if (buffer == null)
+                return;
+
+            buffer.Clear();
+            foreach (TMorph morph in _activeMorphs)
+            {
+                buffer.Add(morph);
+            }
         }
 
         public bool RegisterMorph(TMorph morph)
@@ -60,23 +70,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 return;
 
             _activeMorphs.Remove(morph);
-
-            MorphBindingEntry entry;
-            if (_morphBindings.TryGetValue(morph, out entry))
-            {
-                for (int i = 0; i < entry.Bindings.Count; i++)
-                {
-                    ShapeKeyOverride ov = entry.Bindings[i].Override;
-                    if (ov != null)
-                    {
-                        ov.BoundFaceMorphs.Remove(morph);
-                        ov.BoundBodyMorphs.Remove(morph);
-                    }
-                }
-                _morphBindings.Remove(morph);
-            }
-
-            _originalValues.Remove(morph);
         }
 
         public int PruneDestroyedMorphs()
@@ -90,7 +83,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
 
             for (int i = 0; i < _pruneBuffer.Count; i++)
             {
-                UnregisterMorph(_pruneBuffer[i]);
+                _activeMorphs.Remove(_pruneBuffer[i]);
             }
 
             return _pruneBuffer.Count;
@@ -120,391 +113,30 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             }
         }
 
-        public void CollectBoundMorphsForMaid(Maid maid, List<TMorph> output)
+        /// <summary>
+        /// Hot-path variant: exact case lookup only (no allocation, no Hashtable scan).
+        /// </summary>
+        public static bool TryResolveBlendIndexExact(TMorph morph, string keyName, out int blendIndex)
         {
-            if (maid == null || output == null)
-                return;
-
-            foreach (KeyValuePair<TMorph, MorphBindingEntry> kvp in _morphBindings)
-            {
-                TMorph morph = kvp.Key;
-                if (kvp.Value.Bindings.Count == 0)
-                    continue;
-
-                if (GetOwningMaid(morph) == maid)
-                    output.Add(morph);
-            }
-        }
-
-        public bool TryGetBindingEntry(TMorph morph, out MorphBindingEntry entry)
-        {
-            if (morph == null)
-            {
-                entry = null;
+            blendIndex = -1;
+            if (morph == null || morph.hash == null || string.IsNullOrEmpty(keyName))
                 return false;
-            }
 
-            return _morphBindings.TryGetValue(morph, out entry);
+            object raw = morph.hash[keyName];
+            if (!(raw is int))
+                return false;
+
+            int idx = (int)raw;
+            if (idx < 0 || idx >= morph.MorphCount)
+                return false;
+
+            blendIndex = idx;
+            return true;
         }
 
         /// <summary>
-        /// HOT PATH: Called from Harmony Prefix on FixBlendValues / FixFixBlendValues / FixBlendValues_Face.
-        /// Strictly ZERO heap allocations, single TryGetValue, tight for-loop.
+        /// Case-insensitive tolerant lookup for command setup / UI operations.
         /// </summary>
-        public void ApplyBindingsBeforeFix(TMorph morph, bool isFaceFix)
-        {
-            MorphBindingEntry entry;
-            if (morph == null || !_morphBindings.TryGetValue(morph, out entry))
-                return;
-
-            List<MorphKeyBinding> bindings = entry.Bindings;
-            int count = bindings.Count;
-            if (count == 0)
-                return;
-
-            if (isFaceFix)
-                entry.LastFaceFixFrame = Time.frameCount;
-            else
-                entry.LastFullFixFrame = Time.frameCount;
-
-            int morphCount = morph.MorphCount;
-            if (morphCount <= 0)
-                return;
-
-            float[] backup = GetBlendValuesBackup(morph);
-            int backupLen = backup != null ? backup.Length : 0;
-
-            try
-            {
-                for (int i = 0; i < count; i++)
-                {
-                    MorphKeyBinding binding = bindings[i];
-                    ShapeKeyOverride ov = binding.Override;
-                    if (ov == null || !ov.IsActive)
-                        continue;
-
-                    int idx = binding.BlendIndex;
-                    if ((uint)idx >= (uint)morphCount)
-                        continue;
-
-                    float val = ov.CurrentValue;
-                    morph.SetBlendValues(idx, val);
-                    if ((uint)idx < (uint)backupLen)
-                        backup[idx] = val;
-                }
-            }
-            catch
-            {
-                // Protect the game's render/morph loop against malformed modded meshes.
-            }
-        }
-
-        /// <summary>
-        /// Rebuilds bindings for a single morph (e.g., on InitGameObject / ctor) without touching other morphs.
-        /// Returns true if the morph now has at least one active binding.
-        /// </summary>
-        public bool RebuildBindingsForMorph(
-            TMorph morph,
-            List<ShapeKeyOverride> activeOverrides,
-            ShapeKeyOverride previewOverride,
-            HashSet<Maid> activeTargetMaids)
-        {
-            if (!IsMorphReady(morph))
-                return false;
-
-            // Remove stale reverse links from previous bindings on this morph.
-            MorphBindingEntry existing;
-            if (_morphBindings.TryGetValue(morph, out existing))
-            {
-                for (int i = 0; i < existing.Bindings.Count; i++)
-                {
-                    ShapeKeyOverride prevOv = existing.Bindings[i].Override;
-                    if (prevOv != null)
-                    {
-                        prevOv.BoundFaceMorphs.Remove(morph);
-                        prevOv.BoundBodyMorphs.Remove(morph);
-                    }
-                }
-                existing.Bindings.Clear();
-            }
-
-            if ((activeOverrides == null || activeOverrides.Count == 0) && previewOverride == null)
-            {
-                if (existing != null)
-                    _morphBindings.Remove(morph);
-                return false;
-            }
-
-            Maid owner = GetOwningMaid(morph);
-            if (owner == null)
-                return false;
-
-            bool isFace = IsFaceMorph(morph);
-            MorphBindingEntry entry = existing;
-
-            if (activeOverrides != null)
-            {
-                for (int i = 0; i < activeOverrides.Count; i++)
-                {
-                    ShapeKeyOverride ov = activeOverrides[i];
-                    TryBindOverrideToMorph(morph, owner, isFace, ov, activeTargetMaids, ref entry);
-                }
-            }
-
-            // Append preview LAST so in the Prefix loop it overrides any underlying normal override
-            // without destroying that normal override.
-            if (previewOverride != null)
-            {
-                TryBindOverrideToMorph(morph, owner, isFace, previewOverride, activeTargetMaids, ref entry);
-            }
-
-            if (entry != null && entry.Bindings.Count > 0)
-            {
-                _morphBindings[morph] = entry;
-                return true;
-            }
-
-            if (existing != null)
-                _morphBindings.Remove(morph);
-
-            return false;
-        }
-
-        /// <summary>
-        /// Full binding rebuild across all live morphs.
-        /// Handles restoring captured original values (or forcing 0f) for any (morph, idx) that became unbound,
-        /// and appends all affected morphs that need a flush into <paramref name="morphsToFlush"/>.
-        /// </summary>
-        public void RebuildAllBindings(
-            List<ShapeKeyOverride> activeOverrides,
-            ShapeKeyOverride previewOverride,
-            HashSet<Maid> activeTargetMaids,
-            bool restoreUnboundOriginals,
-            bool forceZeroOnUnbound,
-            HashSet<TMorph> morphsToFlush)
-        {
-            // Clear reverse references on all overrides before rebuilding.
-            if (activeOverrides != null)
-            {
-                for (int i = 0; i < activeOverrides.Count; i++)
-                {
-                    activeOverrides[i].BoundFaceMorphs.Clear();
-                    activeOverrides[i].BoundBodyMorphs.Clear();
-                }
-            }
-
-            if (previewOverride != null)
-            {
-                previewOverride.BoundFaceMorphs.Clear();
-                previewOverride.BoundBodyMorphs.Clear();
-            }
-
-            PruneDestroyedMorphs();
-
-            // Rebuild per-morph bindings for every active morph.
-            foreach (TMorph morph in _activeMorphs)
-            {
-                if (!IsMorphReady(morph))
-                {
-                    _morphBindings.Remove(morph);
-                    continue;
-                }
-
-                bool hadBindings = _morphBindings.ContainsKey(morph);
-                MorphBindingEntry entry;
-                if (_morphBindings.TryGetValue(morph, out entry))
-                {
-                    entry.Bindings.Clear();
-                }
-
-                Maid owner = GetOwningMaid(morph);
-                bool isFace = IsFaceMorph(morph);
-
-                if (owner != null)
-                {
-                    if (activeOverrides != null)
-                    {
-                        for (int i = 0; i < activeOverrides.Count; i++)
-                        {
-                            TryBindOverrideToMorph(morph, owner, isFace, activeOverrides[i], activeTargetMaids, ref entry);
-                        }
-                    }
-
-                    if (previewOverride != null)
-                    {
-                        TryBindOverrideToMorph(morph, owner, isFace, previewOverride, activeTargetMaids, ref entry);
-                    }
-                }
-
-                bool hasBindingsNow = entry != null && entry.Bindings.Count > 0;
-                if (hasBindingsNow)
-                {
-                    _morphBindings[morph] = entry;
-                }
-                else
-                {
-                    _morphBindings.Remove(morph);
-                }
-
-                // Reconcile original values for any blend index that was previously captured on this morph
-                // and is no longer bound by any active override or preview.
-                Dictionary<int, float> morphOriginals;
-                if (_originalValues.TryGetValue(morph, out morphOriginals) && morphOriginals.Count > 0)
-                {
-                    _stillBoundIndicesScratch.Clear();
-                    if (hasBindingsNow)
-                    {
-                        for (int i = 0; i < entry.Bindings.Count; i++)
-                        {
-                            _stillBoundIndicesScratch.Add(entry.Bindings[i].BlendIndex);
-                        }
-                    }
-
-                    _releaseIndexBuffer.Clear();
-                    foreach (int capturedIdx in morphOriginals.Keys)
-                    {
-                        if (!_stillBoundIndicesScratch.Contains(capturedIdx))
-                            _releaseIndexBuffer.Add(capturedIdx);
-                    }
-
-                    if (_releaseIndexBuffer.Count > 0)
-                    {
-                        float[] backup = GetBlendValuesBackup(morph);
-                        int backupLen = backup != null ? backup.Length : 0;
-                        int morphCount = morph.MorphCount;
-
-                        for (int i = 0; i < _releaseIndexBuffer.Count; i++)
-                        {
-                            int idx = _releaseIndexBuffer[i];
-                            float targetVal = 0f;
-                            if (restoreUnboundOriginals && !forceZeroOnUnbound)
-                                targetVal = morphOriginals[idx];
-
-                            morphOriginals.Remove(idx);
-
-                            if ((restoreUnboundOriginals || forceZeroOnUnbound) && (uint)idx < (uint)morphCount)
-                            {
-                                morph.SetBlendValues(idx, targetVal);
-                                if ((uint)idx < (uint)backupLen)
-                                    backup[idx] = targetVal;
-                            }
-                        }
-
-                        if (morphsToFlush != null)
-                            morphsToFlush.Add(morph);
-                    }
-
-                    if (morphOriginals.Count == 0)
-                        _originalValues.Remove(morph);
-                }
-                else if (hadBindings && !hasBindingsNow && morphsToFlush != null)
-                {
-                    morphsToFlush.Add(morph);
-                }
-            }
-        }
-
-        private void TryBindOverrideToMorph(
-            TMorph morph,
-            Maid owner,
-            bool isFace,
-            ShapeKeyOverride ov,
-            HashSet<Maid> activeTargetMaids,
-            ref MorphBindingEntry entry)
-        {
-            if (ov == null || !ov.IsActive || ShapeKeyCompat.IsNullOrWhiteSpace(ov.KeyName))
-                return;
-
-            if (!MatchesMaidScope(owner, ov, activeTargetMaids))
-                return;
-
-            if (!MatchesSlotFilter(morph, ov.SlotFilter))
-                return;
-
-            int blendIndex;
-            if (!TryResolveBlendIndex(morph, ov.KeyName, out blendIndex))
-                return;
-
-            CaptureOriginalValueIfNeeded(morph, blendIndex);
-
-            if (entry == null)
-                entry = new MorphBindingEntry();
-
-            entry.Bindings.Add(new MorphKeyBinding
-            {
-                BlendIndex = blendIndex,
-                Override = ov
-            });
-
-            if (isFace)
-            {
-                if (!ov.BoundFaceMorphs.Contains(morph))
-                    ov.BoundFaceMorphs.Add(morph);
-            }
-            else
-            {
-                if (!ov.BoundBodyMorphs.Contains(morph))
-                    ov.BoundBodyMorphs.Add(morph);
-            }
-        }
-
-        private void CaptureOriginalValueIfNeeded(TMorph morph, int blendIndex)
-        {
-            Dictionary<int, float> morphOriginals;
-            if (!_originalValues.TryGetValue(morph, out morphOriginals))
-            {
-                morphOriginals = new Dictionary<int, float>();
-                _originalValues[morph] = morphOriginals;
-            }
-
-            if (!morphOriginals.ContainsKey(blendIndex))
-            {
-                morphOriginals[blendIndex] = SafeGetBlendValue(morph, blendIndex);
-            }
-        }
-
-        public static bool MatchesMaidScope(Maid maid, ShapeKeyOverride ov, HashSet<Maid> activeTargetMaids)
-        {
-            if (maid == null || ov == null)
-                return false;
-
-            switch (ov.TargetScope)
-            {
-                case ShapeKeyTargetScope.AllLoadedMaids:
-                    return maid.body0 != null;
-
-                case ShapeKeyTargetScope.SpecificMaid:
-                    if (ShapeKeyCompat.IsNullOrWhiteSpace(ov.TargetMaidGuid) || maid.status == null)
-                        return false;
-
-                    if (ShapeKeyCompat.EqualsOrdinalIgnoreCase(maid.status.guid, ov.TargetMaidGuid))
-                        return true;
-
-                    return ShapeKeyCompat.EqualsOrdinalIgnoreCase(maid.status.fullNameJpStyle, ov.TargetMaidGuid);
-
-                case ShapeKeyTargetScope.ActiveVisibleMaids:
-                default:
-                    if (activeTargetMaids != null && activeTargetMaids.Count > 0)
-                        return activeTargetMaids.Contains(maid);
-
-                    return maid.isActiveAndEnabled && maid.Visible;
-            }
-        }
-
-        public static bool MatchesSlotFilter(TMorph morph, string slotFilter)
-        {
-            if (ShapeKeyCompat.IsNullOrWhiteSpace(slotFilter))
-                return true;
-
-            if (morph == null || morph.bodyskin == null)
-                return false;
-
-            if (ShapeKeyCompat.EqualsOrdinalIgnoreCase(morph.bodyskin.Category, slotFilter))
-                return true;
-
-            return ShapeKeyCompat.EqualsOrdinalIgnoreCase(morph.bodyskin.SlotId.ToString(), slotFilter);
-        }
-
         public static bool TryResolveBlendIndex(TMorph morph, string keyName, out int blendIndex)
         {
             blendIndex = -1;
@@ -514,7 +146,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             object raw = morph.hash[keyName];
             if (raw == null)
             {
-                // Fallback case-insensitive lookup only during binding rebuild (never on hot path).
+                // Fallback case-insensitive lookup only during explicit command/UI operations.
                 foreach (DictionaryEntry de in morph.hash)
                 {
                     string existingKey = de.Key as string;
@@ -605,6 +237,48 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 return true;
 
             return ShapeKeyCompat.EqualsOrdinalIgnoreCase(morph.bodyskin.Category, "head");
+        }
+
+        public static bool MatchesMaidScope(Maid maid, ShapeKeyOverride ov, HashSet<Maid> activeTargetMaids)
+        {
+            if (maid == null || ov == null)
+                return false;
+
+            switch (ov.TargetScope)
+            {
+                case ShapeKeyTargetScope.AllLoadedMaids:
+                    return maid.body0 != null;
+
+                case ShapeKeyTargetScope.SpecificMaid:
+                    if (ShapeKeyCompat.IsNullOrWhiteSpace(ov.TargetMaidGuid) || maid.status == null)
+                        return false;
+
+                    if (ShapeKeyCompat.EqualsOrdinalIgnoreCase(maid.status.guid, ov.TargetMaidGuid))
+                        return true;
+
+                    return ShapeKeyCompat.EqualsOrdinalIgnoreCase(maid.status.fullNameJpStyle, ov.TargetMaidGuid);
+
+                case ShapeKeyTargetScope.ActiveVisibleMaids:
+                default:
+                    if (activeTargetMaids != null && activeTargetMaids.Count > 0)
+                        return activeTargetMaids.Contains(maid);
+
+                    return maid.isActiveAndEnabled && maid.Visible;
+            }
+        }
+
+        public static bool MatchesSlotFilter(TMorph morph, string slotFilter)
+        {
+            if (ShapeKeyCompat.IsNullOrWhiteSpace(slotFilter))
+                return true;
+
+            if (morph == null || morph.bodyskin == null)
+                return false;
+
+            if (ShapeKeyCompat.EqualsOrdinalIgnoreCase(morph.bodyskin.Category, slotFilter))
+                return true;
+
+            return ShapeKeyCompat.EqualsOrdinalIgnoreCase(morph.bodyskin.SlotId.ToString(), slotFilter);
         }
 
         /// <summary>

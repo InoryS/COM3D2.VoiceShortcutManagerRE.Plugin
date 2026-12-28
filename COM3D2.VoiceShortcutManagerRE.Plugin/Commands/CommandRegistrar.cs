@@ -779,10 +779,12 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Commands
                     bool loaded = hasMaid && _shapeKeyManager.IsKeyLoadedOnAnyTargetMaid(captured.shapeKey, captured.slot);
                     bool running = _shapeKeyManager.IsAnimationRunning(captured.shapeKey);
                     ShapeKeyStopBehavior stopBehavior = ParseStopBehavior(captured.stopBehavior);
+                    ShapeKeyAnimMode animMode = ParseAnimMode(captured.animMode);
 
                     string rangeDesc = captured.min.ToString("0.##", CultureInfo.InvariantCulture) + ".." +
                                        captured.max.ToString("0.##", CultureInfo.InvariantCulture) + " @ " +
-                                       captured.speed.ToString("0.##", CultureInfo.InvariantCulture) + "/s";
+                                       captured.speed.ToString("0.##", CultureInfo.InvariantCulture) + "/s " +
+                                       "[" + animMode + "]";
 
                     StringBuilder targetSb = new StringBuilder();
                     targetSb.Append(loaded ? "[Loaded]" : "[Not on model]");
@@ -817,7 +819,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Commands
                             captured.max,
                             captured.speed,
                             captured.slot,
-                            stopBehavior)
+                            stopBehavior,
+                            ShapeKeyTargetScope.ActiveVisibleMaids,
+                            null,
+                            animMode)
                     });
 
                     // Stop command (registered if stopVoice has phrases)
@@ -873,6 +878,16 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Commands
                 return parsed;
             }
             return ShapeKeyStopBehavior.HoldCurrent;
+        }
+
+        private static ShapeKeyAnimMode ParseAnimMode(string raw)
+        {
+            ShapeKeyAnimMode parsed;
+            if (CompatHelpers.TryParseEnum<ShapeKeyAnimMode>(raw, true, out parsed))
+            {
+                return parsed;
+            }
+            return ShapeKeyAnimMode.PingPong;
         }
 
         // ------------------------------------------------------------------

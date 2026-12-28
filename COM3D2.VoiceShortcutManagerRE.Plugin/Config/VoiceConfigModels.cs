@@ -208,6 +208,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
         public string[] stopVoice;
         public string slot = "";
         public string stopBehavior = "HoldCurrent";
+        public string animMode = "PingPong";
 
         public ShapeKeyAnimationInfo()
         {
@@ -221,7 +222,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             string[] startVoice,
             string[] stopVoice,
             string slot = "",
-            string stopBehavior = "HoldCurrent")
+            string stopBehavior = "HoldCurrent",
+            string animMode = "PingPong")
         {
             this.shapeKey = shapeKey;
             this.min = min;
@@ -231,6 +233,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             this.stopVoice = stopVoice;
             this.slot = slot ?? "";
             this.stopBehavior = CompatHelpers.IsNullOrWhiteSpace(stopBehavior) ? "HoldCurrent" : stopBehavior;
+            this.animMode = CompatHelpers.IsNullOrWhiteSpace(animMode) ? "PingPong" : animMode;
         }
     }
 
@@ -470,6 +473,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
                 if (anim == null) continue;
                 if (anim.slot == null) anim.slot = "";
                 if (CompatHelpers.IsNullOrWhiteSpace(anim.stopBehavior)) anim.stopBehavior = "HoldCurrent";
+                if (CompatHelpers.IsNullOrWhiteSpace(anim.animMode)) anim.animMode = "PingPong";
                 if (anim.startVoice == null) anim.startVoice = new string[0];
                 if (anim.stopVoice == null) anim.stopVoice = new string[0];
             }

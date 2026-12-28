@@ -719,12 +719,13 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
     /// <summary>
     /// High-level controller owning all VoiceShortcutManagerRE GearMenu buttons
-    /// (Manager UI toggle, Mic toggle, Numpad toggle, and per-scene custom shortcuts).
+    /// (Manager UI toggle, Numpad toggle, and per-scene custom shortcuts).
+    /// The Manager UI button now carries the voice recognition icon and reflects mic state;
+    /// there is no separate standalone Mic toggle button.
     /// </summary>
     public sealed class GearMenuController : IDisposable
     {
         private const string ButtonNameManager = "VSMRE_ManagerUI";
-        private const string ButtonNameMic = "VSMRE_Mic";
         private const string ButtonNameNumpad = "VSMRE_Keyboard";
         private const string ShortcutPrefix = "VSMRE_SC_";
 
@@ -737,7 +738,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
         private readonly Action<ShortcutEntry> _onExecuteShortcut;
 
         private GameObject _managerButton;
-        private GameObject _micButton;
         private GameObject _numpadButton;
         private readonly List<GameObject> _shortcutButtons = new List<GameObject>();
         private bool _disposed;
@@ -769,13 +769,14 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             if (_managerButton == null)
             {
-                byte[] icon = _configStore.GetIconBytes("ManagerUI") ?? _configStore.GetIconBytes("ShapeAnimetor");
+                // The Manager UI button uses the voice recognition button's icon (state applied by UpdateMicState).
+                byte[] icon = _configStore.GetIconBytes("MicOFF") ?? _configStore.GetIconBytes("ManagerUI");
                 _managerButton = GearMenuButtons.Add(
                     ButtonNameManager,
                     Localization.T("gear_manager_tooltip"),
                     icon,
                     go => { if (_onToggleManagerUI != null) _onToggleManagerUI(); },
-                    "ManagerUI");
+                    "MicOFF");
             }
 
             if (_settings.KeyboardEnabled.Value && _numpadButton == null)
@@ -792,22 +793,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             {
                 GearMenuButtons.Remove(_numpadButton);
                 _numpadButton = null;
-            }
-
-            if (_settings.MicEnabled.Value && _micButton == null)
-            {
-                byte[] icon = _configStore.GetIconBytes("MicOFF");
-                _micButton = GearMenuButtons.Add(
-                    ButtonNameMic,
-                    _settings.MicLabelOff.Value,
-                    icon,
-                    go => { if (_onToggleMic != null) _onToggleMic(); },
-                    "MicOFF");
-            }
-            else if (!_settings.MicEnabled.Value && _micButton != null)
-            {
-                GearMenuButtons.Remove(_micButton);
-                _micButton = null;
             }
         }
 
@@ -839,39 +824,37 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
         public void UpdateMicState(bool isRunning, bool isSupported, int activePhraseCount, string extraTooltipLines = null)
         {
-            if (_disposed || _micButton == null) return;
+            if (_disposed || _managerButton == null) return;
 
             string iconKey;
-            string tooltip;
-
             if (!isSupported)
             {
                 iconKey = "MicDisabled";
-                tooltip = Localization.T("mic_unsupported");
             }
             else if (isRunning && activePhraseCount == 0)
             {
                 iconKey = "MicDisabled";
-                tooltip = _settings.MicLabelOn.Value + " (0)";
             }
             else if (isRunning)
             {
                 iconKey = "MicON";
-                tooltip = _settings.MicLabelOn.Value;
-                if (!CompatHelpers.IsNullOrWhiteSpace(extraTooltipLines))
-                {
-                    tooltip = tooltip + "\n" + extraTooltipLines;
-                }
             }
             else
             {
                 iconKey = "MicOFF";
-                tooltip = _settings.MicLabelOff.Value;
             }
 
             byte[] bytes = _configStore.GetIconBytes(iconKey);
-            GearMenuButtons.SetTexture(_micButton, bytes, iconKey);
-            GearMenuButtons.SetText(_micButton, tooltip);
+            GearMenuButtons.SetTexture(_managerButton, bytes, iconKey);
+        }
+
+        /// <summary>
+        /// Updates only the Manager UI button tooltip while keeping its voice-state icon intact.
+        /// </summary>
+        public void UpdateManagerTooltip()
+        {
+            if (_disposed || _managerButton == null) return;
+            GearMenuButtons.SetText(_managerButton, Localization.T("gear_manager_tooltip"));
         }
 
         public void UpdateNumpadState(bool isVisible)
@@ -880,12 +863,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             GearMenuButtons.SetText(
                 _numpadButton,
                 isVisible ? _settings.KeyboardLabelOn.Value : _settings.KeyboardLabelOff.Value);
-        }
-
-        public void UpdateManagerTooltip()
-        {
-            if (_disposed || _managerButton == null) return;
-            GearMenuButtons.SetText(_managerButton, Localization.T("gear_manager_tooltip"));
         }
 
         public void RebuildAll(
@@ -915,12 +892,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             {
                 GearMenuButtons.Remove(_managerButton);
                 _managerButton = null;
-            }
-
-            if (_micButton != null)
-            {
-                GearMenuButtons.Remove(_micButton);
-                _micButton = null;
             }
 
             if (_numpadButton != null)

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Reflection;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -55,17 +54,15 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             MethodInfo fixBlendPrefix = AccessTools.Method(typeof(ShapeKeyHarmonyPatches), "OnFixBlendValuesPrefix");
             MethodInfo fixBlendFacePrefix = AccessTools.Method(typeof(ShapeKeyHarmonyPatches), "OnFixBlendValuesFacePrefix");
 
-            // 1. TMorph lifecycle hooks (2.x & 3.x)
+            // 1. TMorph lifecycle hooks (2.x & 3.x) — same target set as COM3D2.ShapekeyMaster.
+            // NOTE: TMorph.InitGameObject and TMorph.LoadMoprhData2 are intentionally NOT patched
+            // on the Unity 5.6 (COM3D2 2.x) build: HarmonyX/MonoMod's IL-copy detour of these two
+            // methods trips an assertion inside Mono's JIT ("unknown token type" in class.c),
+            // which is fatal and kills the game during plugin load.
             PatchPostfix(
                 AccessTools.Constructor(typeof(TMorph), new Type[] { typeof(TBodySkin) }),
                 ctorPostfix,
                 "TMorph..ctor(TBodySkin)");
-
-            // NOTE: TMorph.InitGameObject and TMorph.LoadMoprhData2 are intentionally NOT patched
-            // on the Unity 5.6 (COM3D2 2.x) build: HarmonyX/MonoMod's IL-copy detour of these two
-            // methods trips an assertion inside Mono's JIT ("unknown token type" in class.c),
-            // which is fatal and kills the game during plugin load. Morph registration is covered
-            // by the TMorph..ctor postfix, Maid.AllProcProp postfix and BootstrapFromAllLoadedMaids().
 
             PatchPostfix(
                 AccessTools.Method(typeof(TMorph), "DeleteObj", Type.EmptyTypes),
@@ -103,7 +100,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
 
             PatchDeclaredPostfix(
                 typeof(TMorphSkin),
-                AccessTools.Method(typeof(TMorphSkin), "LoadMoprhData2", new Type[] { typeof(BinaryReader), typeof(int) }),
+                AccessTools.Method(typeof(TMorphSkin), "LoadMoprhData2", new Type[] { typeof(System.IO.BinaryReader), typeof(int) }),
                 initGameObjectPostfix,
                 "TMorphSkin.LoadMoprhData2(BinaryReader, int)");
 
@@ -126,11 +123,16 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 "TMorphSkin.FixBlendValues_Face()");
 #endif
 
-            // 4. Outfit / mask change hooks
+            // 4. Outfit / mask change hooks (same targets as ShapekeyMaster)
             PatchPostfix(
                 AccessTools.Method(typeof(Maid), "AllProcProp", Type.EmptyTypes),
                 allProcPropPostfix,
                 "Maid.AllProcProp()");
+
+            PatchPostfix(
+                AccessTools.Method(typeof(Maid), "AllProcPropSeq", Type.EmptyTypes),
+                allProcPropPostfix,
+                "Maid.AllProcPropSeq()");
 
             PatchPostfix(
                 AccessTools.Method(typeof(TBody), "FixMaskFlag", Type.EmptyTypes),
@@ -257,12 +259,14 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 mgr.OnMorphConstructed(__instance);
         }
 
+#if COM3D25_UNITY_2022
         private static void OnMorphInitGameObjectPostfix(TMorph __instance)
         {
             ShapeKeyManager mgr = _activeManager;
             if (mgr != null && __instance != null)
                 mgr.OnMorphInitialized(__instance);
         }
+#endif
 
         private static void OnMorphDeleteObjPostfix(TMorph __instance)
         {

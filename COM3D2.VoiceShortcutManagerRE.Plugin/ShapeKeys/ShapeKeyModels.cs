@@ -9,6 +9,21 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
         Animating
     }
 
+    /// <summary>
+    /// ShapeKey animation curve modes, modeled after COM3D2.ShapeAnimator.Plugin's AnimeType.
+    /// </summary>
+    public enum ShapeKeyAnimMode
+    {
+        /// <summary>Ping-pong: min → max → min (original behavior).</summary>
+        PingPong = 0,
+        /// <summary>Continuously rise from min to max, then wrap back to min.</summary>
+        Increase = 1,
+        /// <summary>Continuously fall from max to min, then wrap back to max.</summary>
+        Decrease = 2,
+        /// <summary>Jump to a new random value within [min, max] at a fixed speed interval.</summary>
+        Random = 3
+    }
+
     public enum ShapeKeyStopBehavior
     {
         HoldCurrent,
@@ -31,6 +46,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
         public string TargetMaidGuid { get; set; }
 
         public ShapeKeyOverrideMode Mode { get; set; }
+        public ShapeKeyAnimMode AnimMode { get; set; }
         public bool IsActive { get; set; }
         public bool IsPaused { get; set; }
 
@@ -40,15 +56,16 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
         public float Speed { get; set; }
         public bool Increasing { get; set; }
 
+        /// <summary>Countdown (seconds) until the next random jump. Only used by Random mode.</summary>
+        public float RandomCountdown { get; set; }
+
         public ShapeKeyStopBehavior StopBehavior { get; set; }
 
-        // Internal runtime tracking for zero-GC animation ticks and binding dispatch.
+        // Internal runtime tracking for zero-GC animation ticks and render flushing.
         internal bool IsPreview;
         internal bool IsStandardFaceKey;
         internal float LastAppliedFaceValue = float.NaN;
         internal float LastAppliedBodyValue = float.NaN;
-        internal readonly List<TMorph> BoundFaceMorphs = new List<TMorph>(2);
-        internal readonly List<TMorph> BoundBodyMorphs = new List<TMorph>(4);
 
         public ShapeKeyOverride Clone()
         {
@@ -59,6 +76,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 TargetScope = TargetScope,
                 TargetMaidGuid = TargetMaidGuid,
                 Mode = Mode,
+                AnimMode = AnimMode,
                 IsActive = IsActive,
                 IsPaused = IsPaused,
                 CurrentValue = CurrentValue,
@@ -66,6 +84,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 MaxValue = MaxValue,
                 Speed = Speed,
                 Increasing = Increasing,
+                RandomCountdown = RandomCountdown,
                 StopBehavior = StopBehavior
             };
         }
@@ -80,19 +99,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
         public bool IsFace { get; set; }
         public bool IsBlacklisted { get; set; }
         public bool IsOverridden { get; set; }
-    }
-
-    internal struct MorphKeyBinding
-    {
-        public int BlendIndex;
-        public ShapeKeyOverride Override;
-    }
-
-    internal sealed class MorphBindingEntry
-    {
-        public readonly List<MorphKeyBinding> Bindings = new List<MorphKeyBinding>(4);
-        public int LastFaceFixFrame = -1;
-        public int LastFullFixFrame = -1;
     }
 
     internal static class ShapeKeyCompat

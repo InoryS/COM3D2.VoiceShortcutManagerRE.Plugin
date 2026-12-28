@@ -144,6 +144,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
         private float _skAnimMax = 1.0f;
         private float _skAnimSpeed = 0.5f;
         private ShapeKeyStopBehavior _skStopBehavior = ShapeKeyStopBehavior.HoldCurrent;
+        private ShapeKeyAnimMode _skAnimMode = ShapeKeyAnimMode.PingPong;
         private string _skAnimStartPhrases = string.Empty;
         private string _skAnimStopPhrases = string.Empty;
 
@@ -1429,6 +1430,16 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             _skAnimMax = _styles.DrawFloatSliderWithInput("sk_anim_max", Localization.T("field_anim_max"), _skAnimMax, 0f, 2f, 0.05f, out changed, 175f);
             _skAnimSpeed = _styles.DrawFloatSliderWithInput("sk_anim_spd", Localization.T("field_anim_speed"), _skAnimSpeed, 0.05f, 5f, 0.05f, out changed, 175f);
 
+            // Animation mode selector (PingPong / Increase / Decrease / Random)
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_anim_mode"), _styles.LabelStyle, GUILayout.Width(175f));
+            DrawAnimModeButton(ShapeKeyAnimMode.PingPong, Localization.T("anim_mode_pingpong"));
+            DrawAnimModeButton(ShapeKeyAnimMode.Increase, Localization.T("anim_mode_increase"));
+            DrawAnimModeButton(ShapeKeyAnimMode.Decrease, Localization.T("anim_mode_decrease"));
+            DrawAnimModeButton(ShapeKeyAnimMode.Random, Localization.T("anim_mode_random"));
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
             // Stop behavior selector
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_stop_behavior"), _styles.LabelStyle, GUILayout.Width(175f));
@@ -1489,7 +1500,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                         startPhrases,
                         stopPhrases,
                         _skSlot != null ? _skSlot.Trim() : string.Empty,
-                        _skStopBehavior.ToString());
+                        _skStopBehavior.ToString(),
+                        _skAnimMode.ToString());
 
                     ClearActivePreview();
                     _configStore.AddShapeKeyAnimationCommand(entry);
@@ -1510,6 +1522,15 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             if (GUILayout.Button(label, style, GUILayout.ExpandWidth(false)))
             {
                 _skStopBehavior = behavior;
+            }
+        }
+
+        private void DrawAnimModeButton(ShapeKeyAnimMode mode, string label)
+        {
+            GUIStyle style = _skAnimMode == mode ? _styles.PillButtonActiveStyle : _styles.PillButtonStyle;
+            if (GUILayout.Button(label, style, GUILayout.ExpandWidth(false)))
+            {
+                _skAnimMode = mode;
             }
         }
 
@@ -2471,7 +2492,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                     GUIStyle modeStyle;
                     if (ov.Mode == ShapeKeyOverrideMode.Animating)
                     {
-                        modeText = ov.IsPaused ? Localization.T("sk_mode_paused") : Localization.T("sk_mode_anim");
+                        string animLabel = Localization.T("anim_mode_" + ov.AnimMode.ToString().ToLowerInvariant());
+                        modeText = ov.IsPaused
+                            ? Localization.T("sk_mode_paused")
+                            : Localization.T("sk_mode_anim") + " / " + animLabel;
                         modeStyle = ov.IsPaused ? _styles.BadgeAmberStyle : _styles.BadgeGreenStyle;
                     }
                     else
@@ -2486,7 +2510,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                     {
                         barOverlay += " (" + ov.MinValue.ToString("0.##", CultureInfo.InvariantCulture) +
                                       "-" + ov.MaxValue.ToString("0.##", CultureInfo.InvariantCulture) +
-                                      " @" + ov.Speed.ToString("0.##", CultureInfo.InvariantCulture) + ")";
+                                      " @" + ov.Speed.ToString("0.##", CultureInfo.InvariantCulture) +
+                                      " " + ov.AnimMode + ")";
                     }
                     float norm = ov.MaxValue > 1.05f ? (ov.CurrentValue / Mathf.Max(1f, ov.MaxValue)) : ov.CurrentValue;
                     _styles.DrawProgressBar(norm, barOverlay, 18f);
