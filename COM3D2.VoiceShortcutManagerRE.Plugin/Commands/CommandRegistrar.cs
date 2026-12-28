@@ -433,7 +433,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Commands
                         IsEnabled = effectiveEnabled,
                         SourceType = isCustomLive ? "YotogiAlias" : "YotogiLive",
                         SourceKey = internalName,
-                        SourceIndex = isCustomLive ? matchedAlias.Value.Index : -1,
+                        SourceIndex = matchedAlias.HasValue ? matchedAlias.Value.Index : -1,
                         Execute = () =>
                         {
                             if (capturedCmd.IsEnabled)

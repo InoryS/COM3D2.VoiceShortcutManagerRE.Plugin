@@ -42,6 +42,17 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             Vym = 6
         }
 
+        private enum EditKind
+        {
+            None = 0,
+            Standard = 1,
+            VymFaceMotion = 2,
+            VymConfig = 3,
+            VymMove = 4,
+            VymSimple = 5,
+            ConfigCommand = 6
+        }
+
         private sealed class EquippedPropEntry
         {
             public string MpnName;
@@ -201,6 +212,38 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
         private string _legacyImportStatus = string.Empty;
         private bool _legacyImportWasSuccess;
 
+        // Edit-existing-command state
+        private EditKind _editKind = EditKind.None;
+        private string _editSourceType = string.Empty;
+        private int _editSourceIndex = -1;
+        private string _editSourceKey = string.Empty;
+        private string _editTitle = string.Empty;
+        private PropVoiceInfo _editOriginalProp;
+
+        // Special edit form fields (VymFaceMotion / VymConfig / VymMove / VymSimple / Config)
+        private string _edVymFace = string.Empty;
+        private string _edVymBlend = string.Empty;
+        private string _edVymTags = string.Empty;
+        private string _edVymMotion = string.Empty;
+        private string _edVymVoiceSet = string.Empty;
+        private bool _edVymLoop = true;
+        private string _edVymCfgName = string.Empty;
+        private string _edVymCfgValue = string.Empty;
+        private bool _edVymCfgInit;
+        private string _edVymMoveX = "0";
+        private string _edVymMoveY = "0";
+        private string _edVymMoveZ = "0";
+        private bool _edVymMoveUse = true;
+        private string _edCfgName = string.Empty;
+        private string _edCfgValue = string.Empty;
+        private string _edPhrases = string.Empty;
+        private bool _editFormLoaded;
+
+        private bool IsEditing
+        {
+            get { return _editKind != EditKind.None; }
+        }
+
         public bool IsVisible
         {
             get { return _isVisible; }
@@ -282,6 +325,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
         public void OnSceneChanged()
         {
             ClearActivePreview();
+            if (IsEditing)
+            {
+                CancelEditExisting();
+            }
             _pickerDirty = true;
             _equippedDirty = true;
             _pickerMaidIndex = -1;
@@ -610,6 +657,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                     if (_activeTab == MainTab.AddCommand)
                     {
                         ClearActivePreview();
+                        if (IsEditing)
+                        {
+                            CancelEditExisting();
+                        }
                     }
                     _activeTab = tab;
                     if (_activeTab == MainTab.AddCommand)
@@ -921,6 +972,17 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                 }
             }
 
+            // Edit button for editable items
+            if (CanEditCommand(item))
+            {
+                if (GUILayout.Button(Localization.T("btn_edit"), _styles.ButtonStyle, GUILayout.Width(58f)))
+                {
+                    BeginEditExisting(item);
+                    GUILayout.EndHorizontal();
+                    GUILayout.EndVertical();
+                    return;
+                }
+            }
             // Delete button for removable custom items
             if (CanDeleteCommand(item))
             {
@@ -1096,22 +1158,35 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
         }
 
         // =====================================================================
-        // Tab 2: Add Voice Command (All 7 Workflows)
+        // Tab 2: Add / Edit Voice Command (All 7 Workflows)
         // =====================================================================
 
         private void DrawAddCommandTab()
         {
-            // Sub-type pill bar
-            GUILayout.BeginHorizontal(_styles.ToolbarStyle, UIStyles.EmptyOptions);
-            DrawAddTypePill(AddCommandType.Shortcut, Localization.T("add_type_shortcut"));
-            DrawAddTypePill(AddCommandType.ShapeKeyStatic, Localization.T("add_type_sk_static"));
-            DrawAddTypePill(AddCommandType.ShapeKeyAnim, Localization.T("add_type_sk_anim"));
-            DrawAddTypePill(AddCommandType.Prop, Localization.T("add_type_prop"));
-            DrawAddTypePill(AddCommandType.YotogiAlias, Localization.T("add_type_yotogi"));
-            DrawAddTypePill(AddCommandType.BuiltInAction, Localization.T("add_type_builtin"));
-            DrawAddTypePill(AddCommandType.Vym, Localization.T("add_type_vym"));
-            GUILayout.FlexibleSpace();
-            GUILayout.EndHorizontal();
+            // Sub-type pill bar (hidden while editing an existing command)
+            if (!IsEditing)
+            {
+                GUILayout.BeginHorizontal(_styles.ToolbarStyle, UIStyles.EmptyOptions);
+                DrawAddTypePill(AddCommandType.Shortcut, Localization.T("add_type_shortcut"));
+                DrawAddTypePill(AddCommandType.ShapeKeyStatic, Localization.T("add_type_sk_static"));
+                DrawAddTypePill(AddCommandType.ShapeKeyAnim, Localization.T("add_type_sk_anim"));
+                DrawAddTypePill(AddCommandType.Prop, Localization.T("add_type_prop"));
+                DrawAddTypePill(AddCommandType.YotogiAlias, Localization.T("add_type_yotogi"));
+                DrawAddTypePill(AddCommandType.BuiltInAction, Localization.T("add_type_builtin"));
+                DrawAddTypePill(AddCommandType.Vym, Localization.T("add_type_vym"));
+                GUILayout.FlexibleSpace();
+                GUILayout.EndHorizontal();
+            }
+            else
+            {
+                GUILayout.BeginHorizontal(_styles.WarningBannerStyle, UIStyles.EmptyOptions);
+                GUILayout.Label(Localization.TF("edit_banner", _editTitle), _styles.LabelStyle, GUILayout.ExpandWidth(true));
+                if (GUILayout.Button(Localization.T("btn_cancel_edit"), _styles.SmallButtonStyle, GUILayout.ExpandWidth(false)))
+                {
+                    CancelEditExisting();
+                }
+                GUILayout.EndHorizontal();
+            }
 
             // Success / Error banners
             if (!string.IsNullOrEmpty(_addSuccess))
@@ -1133,6 +1208,63 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             _addFormScroll = GUILayout.BeginScrollView(_addFormScroll, GUILayout.ExpandHeight(true));
 
+            if (IsEditing)
+            {
+                DrawEditSpecialFormOrFallThrough();
+            }
+            else
+            {
+                switch (_activeAddType)
+                {
+                    case AddCommandType.Shortcut:
+                        DrawAddShortcutForm();
+                        break;
+                    case AddCommandType.ShapeKeyStatic:
+                        DrawAddShapeKeyStaticForm();
+                        break;
+                    case AddCommandType.ShapeKeyAnim:
+                        DrawAddShapeKeyAnimForm();
+                        break;
+                    case AddCommandType.Prop:
+                        DrawAddPropForm();
+                        break;
+                    case AddCommandType.YotogiAlias:
+                        DrawAddYotogiAliasForm();
+                        break;
+                    case AddCommandType.BuiltInAction:
+                        DrawAddBuiltInActionForm();
+                        break;
+                    case AddCommandType.Vym:
+                        DrawAddVymForm();
+                        break;
+                }
+            }
+
+            GUILayout.EndScrollView();
+        }
+
+        private void DrawEditSpecialFormOrFallThrough()
+        {
+            switch (_editKind)
+            {
+                case EditKind.VymFaceMotion:
+                    DrawEditVymFaceMotionForm();
+                    return;
+                case EditKind.VymConfig:
+                    DrawEditVymConfigForm();
+                    return;
+                case EditKind.VymMove:
+                    DrawEditVymMoveForm();
+                    return;
+                case EditKind.VymSimple:
+                    DrawEditVymSimpleForm();
+                    return;
+                case EditKind.ConfigCommand:
+                    DrawEditConfigCommandForm();
+                    return;
+            }
+
+            // Standard forms are reused for editing; they detect IsEditing and update instead of add.
             switch (_activeAddType)
             {
                 case AddCommandType.Shortcut:
@@ -1157,8 +1289,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                     DrawAddVymForm();
                     break;
             }
-
-            GUILayout.EndScrollView();
         }
 
         private void DrawAddTypePill(AddCommandType type, string label)
@@ -1312,9 +1442,23 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                         CompatHelpers.IsNullOrWhiteSpace(_scSceneRegex) ? null : _scSceneRegex.Trim(),
                         CompatHelpers.IsNullOrWhiteSpace(_scSceneId) ? null : _scSceneId.Trim());
 
-                    _configStore.AddShortcutCommand(entry);
-                    _scPhrases = string.Empty;
-                    NotifyAddSuccess();
+                    if (IsEditing)
+                    {
+                        if (_configStore.UpdateShortcutCommand(_editSourceIndex, entry))
+                        {
+                            NotifyEditSuccess();
+                        }
+                        else
+                        {
+                            _addError = Localization.T("err_edit_target_missing");
+                        }
+                    }
+                    else
+                    {
+                        _configStore.AddShortcutCommand(entry);
+                        _scPhrases = string.Empty;
+                        NotifyAddSuccess();
+                    }
                 }
             }
 
@@ -1392,9 +1536,23 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                         _skSlot != null ? _skSlot.Trim() : string.Empty);
 
                     ClearActivePreview();
-                    _configStore.AddShapeKeyCommand(entry);
-                    _skStaticPhrases = string.Empty;
-                    NotifyAddSuccess();
+                    if (IsEditing)
+                    {
+                        if (_configStore.UpdateShapeKeyCommand(_editSourceIndex, entry))
+                        {
+                            NotifyEditSuccess();
+                        }
+                        else
+                        {
+                            _addError = Localization.T("err_edit_target_missing");
+                        }
+                    }
+                    else
+                    {
+                        _configStore.AddShapeKeyCommand(entry);
+                        _skStaticPhrases = string.Empty;
+                        NotifyAddSuccess();
+                    }
                 }
             }
 
@@ -1504,10 +1662,24 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                         _skAnimMode.ToString());
 
                     ClearActivePreview();
-                    _configStore.AddShapeKeyAnimationCommand(entry);
-                    _skAnimStartPhrases = string.Empty;
-                    _skAnimStopPhrases = string.Empty;
-                    NotifyAddSuccess();
+                    if (IsEditing)
+                    {
+                        if (_configStore.UpdateShapeKeyAnimationCommand(_editSourceIndex, entry))
+                        {
+                            NotifyEditSuccess();
+                        }
+                        else
+                        {
+                            _addError = Localization.T("err_edit_target_missing");
+                        }
+                    }
+                    else
+                    {
+                        _configStore.AddShapeKeyAnimationCommand(entry);
+                        _skAnimStartPhrases = string.Empty;
+                        _skAnimStopPhrases = string.Empty;
+                        NotifyAddSuccess();
+                    }
                 }
             }
 
@@ -1803,6 +1975,13 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
+            if (IsEditing && _editOriginalProp != null &&
+                ((_editOriginalProp.props != null && _editOriginalProp.props.Length > 1) ||
+                 (_editOriginalProp.masks != null && _editOriginalProp.masks.Length > 1)))
+            {
+                GUILayout.Label(Localization.T("edit_prop_multi_hint"), _styles.SmallLabelStyle, UIStyles.EmptyOptions);
+            }
+
             // Equipped props picker drawer
             if (_showEquippedDrawer)
             {
@@ -1855,16 +2034,56 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                 }
                 else
                 {
-                    PropInfo[] props = hasProp
-                        ? new PropInfo[] { new PropInfo(_propMpn.Trim(), _propFilename.Trim(), _propTemp) }
-                        : null;
-                    MaskInfo[] masks = hasMask
-                        ? new MaskInfo[] { new MaskInfo(_propMaskSlot.Trim(), _propMaskVisible) }
-                        : null;
+                    PropInfo[] props = null;
+                    if (hasProp)
+                    {
+                        PropInfo firstProp = new PropInfo(_propMpn.Trim(), _propFilename.Trim(), _propTemp);
+                        if (IsEditing && _editOriginalProp != null &&
+                            _editOriginalProp.props != null && _editOriginalProp.props.Length > 1)
+                        {
+                            props = (PropInfo[])_editOriginalProp.props.Clone();
+                            props[0] = firstProp;
+                        }
+                        else
+                        {
+                            props = new PropInfo[] { firstProp };
+                        }
+                    }
 
-                    _configStore.AddPropCommand(new PropVoiceInfo(parsedPhrases, props, masks));
-                    _propPhrases = string.Empty;
-                    NotifyAddSuccess();
+                    MaskInfo[] masks = null;
+                    if (hasMask)
+                    {
+                        MaskInfo firstMask = new MaskInfo(_propMaskSlot.Trim(), _propMaskVisible);
+                        if (IsEditing && _editOriginalProp != null &&
+                            _editOriginalProp.masks != null && _editOriginalProp.masks.Length > 1)
+                        {
+                            masks = (MaskInfo[])_editOriginalProp.masks.Clone();
+                            masks[0] = firstMask;
+                        }
+                        else
+                        {
+                            masks = new MaskInfo[] { firstMask };
+                        }
+                    }
+
+                    PropVoiceInfo propEntry = new PropVoiceInfo(parsedPhrases, props, masks);
+                    if (IsEditing)
+                    {
+                        if (_configStore.UpdatePropCommand(_editSourceIndex, propEntry))
+                        {
+                            NotifyEditSuccess();
+                        }
+                        else
+                        {
+                            _addError = Localization.T("err_edit_target_missing");
+                        }
+                    }
+                    else
+                    {
+                        _configStore.AddPropCommand(propEntry);
+                        _propPhrases = string.Empty;
+                        NotifyAddSuccess();
+                    }
                 }
             }
 
@@ -1979,8 +2198,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
         private void DrawAddYotogiAliasForm()
         {
             // Active Yotogi commands helper box
-            GUILayout.BeginVertical(_styles.SubPanelStyle, UIStyles.EmptyOptions);
-            GUILayout.Label(Localization.T("yotogi_live_title"), _styles.SectionTitleStyle, UIStyles.EmptyOptions);
+            GUILayout.BeginVertical(_styles.SubPanelStyle, UIStyles.EmptyOptions);            GUILayout.Label(Localization.T("yotogi_live_title"), _styles.SectionTitleStyle, UIStyles.EmptyOptions);
 
             List<LiveYotogiCommandInfo> liveCmds = _sceneContext != null ? _sceneContext.ActiveYotogiCommands : null;
             if (liveCmds == null || liveCmds.Count == 0)
@@ -2076,9 +2294,24 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                 else
                 {
                     string skillPattern = CompatHelpers.IsNullOrWhiteSpace(_yotogiSkill) ? null : _yotogiSkill.Trim();
-                    _configStore.AddYotogiAlias(new YotogiVoiceInfo(_yotogiCmd.Trim(), parsedPhrases, skillPattern));
-                    _yotogiPhrases = string.Empty;
-                    NotifyAddSuccess();
+                    YotogiVoiceInfo aliasEntry = new YotogiVoiceInfo(_yotogiCmd.Trim(), parsedPhrases, skillPattern);
+                    if (IsEditing)
+                    {
+                        if (_configStore.UpdateYotogiAlias(_editSourceIndex, aliasEntry))
+                        {
+                            NotifyEditSuccess();
+                        }
+                        else
+                        {
+                            _addError = Localization.T("err_edit_target_missing");
+                        }
+                    }
+                    else
+                    {
+                        _configStore.AddYotogiAlias(aliasEntry);
+                        _yotogiPhrases = string.Empty;
+                        NotifyAddSuccess();
+                    }
                 }
             }
 
@@ -2136,6 +2369,18 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             }
             GUILayout.EndScrollView();
 
+            // In edit mode keep the edited built-in action selected and isolated (don't let the
+            // scroll-list click fall back to whatever category/filter is currently highlighted).
+            if (IsEditing && string.Equals(_editSourceType, "BuiltIn", StringComparison.OrdinalIgnoreCase))
+            {
+                BuiltInActionDescriptor editDesc;
+                if (BuiltInVoiceActions.TryGet(_editSourceKey, out editDesc))
+                {
+                    selectedDesc = editDesc;
+                    _selectedBuiltInKey = editDesc.Key;
+                }
+            }
+
             if (selectedDesc == null && !CompatHelpers.IsNullOrWhiteSpace(_selectedBuiltInKey))
             {
                 BuiltInVoiceActions.TryGet(_selectedBuiltInKey, out selectedDesc);
@@ -2147,38 +2392,67 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                 GUILayout.BeginVertical(_styles.CardStyle, UIStyles.EmptyOptions);
                 GUILayout.Label(selectedDesc.DefaultDisplayName + " (" + selectedDesc.Key + ")", _styles.BoldLabelStyle, UIStyles.EmptyOptions);
 
-                GUILayout.Label(Localization.T("builtin_current_phrases"), _styles.MutedLabelStyle, UIStyles.EmptyOptions);
-                string[] currentPhrases = selectedDesc.Getter(_configStore.VoiceConfig) ?? new string[0];
-                DrawRemovablePhrasePills(selectedDesc.Key, currentPhrases);
-
-                GUILayout.Space(4f);
-                GUILayout.Label(Localization.T("builtin_add_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-                _builtInAddPhrases = GUILayout.TextField(_builtInAddPhrases, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
-
-                string[] parsedNew = ParsePhrases(_builtInAddPhrases);
-                DrawDuplicatePhraseWarning(parsedNew);
-
-                GUILayout.Space(4f);
-                if (GUILayout.Button(Localization.T("btn_append_phrases"), _styles.PrimaryButtonStyle, GUILayout.Height(28f)))
+                if (IsEditing)
                 {
-                    if (parsedNew.Length == 0)
+                    GUILayout.Label(Localization.T("builtin_edit_phrases_hint"), _styles.MutedLabelStyle, UIStyles.EmptyOptions);
+                    if (!_editFormLoaded)
                     {
-                        _addError = Localization.T("err_phrases_required");
+                        _editFormLoaded = true;
+                        _edPhrases = ToPhraseText(selectedDesc.Getter(_configStore.VoiceConfig) ?? new string[0]);
                     }
-                    else
+                    _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+                    string[] editedPhrases = ParsePhrases(_edPhrases);
+                    DrawDuplicatePhraseWarning(editedPhrases);
+
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button(Localization.T("btn_save_apply"), _styles.PrimaryButtonStyle, GUILayout.Height(28f)))
                     {
-                        if (_configStore.AddBuiltInActionPhrases(selectedDesc.Key, parsedNew))
+                        if (_configStore.UpdateBuiltInActionPhrases(selectedDesc.Key, editedPhrases))
                         {
-                            _builtInAddPhrases = string.Empty;
-                            NotifyAddSuccess();
+                            NotifyEditSuccess();
                         }
                         else
                         {
-                            _addError = Localization.TF("warn_duplicate_phrases", string.Join(", ", parsedNew));
+                            _addError = Localization.T("err_edit_target_missing");
                         }
                     }
+                    GUILayout.EndVertical();
                 }
-                GUILayout.EndVertical();
+                else
+                {
+                    GUILayout.Label(Localization.T("builtin_current_phrases"), _styles.MutedLabelStyle, UIStyles.EmptyOptions);
+                    string[] currentPhrases = selectedDesc.Getter(_configStore.VoiceConfig) ?? new string[0];
+                    DrawRemovablePhrasePills(selectedDesc.Key, currentPhrases);
+
+                    GUILayout.Space(4f);
+                    GUILayout.Label(Localization.T("builtin_add_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
+                    _builtInAddPhrases = GUILayout.TextField(_builtInAddPhrases, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+
+                    string[] parsedNew = ParsePhrases(_builtInAddPhrases);
+                    DrawDuplicatePhraseWarning(parsedNew);
+
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button(Localization.T("btn_append_phrases"), _styles.PrimaryButtonStyle, GUILayout.Height(28f)))
+                    {
+                        if (parsedNew.Length == 0)
+                        {
+                            _addError = Localization.T("err_phrases_required");
+                        }
+                        else
+                        {
+                            if (_configStore.AddBuiltInActionPhrases(selectedDesc.Key, parsedNew))
+                            {
+                                _builtInAddPhrases = string.Empty;
+                                NotifyAddSuccess();
+                            }
+                            else
+                            {
+                                _addError = Localization.TF("warn_duplicate_phrases", string.Join(", ", parsedNew));
+                            }
+                        }
+                    }
+                    GUILayout.EndVertical();
+                }
             }
 
             GUILayout.EndVertical();
@@ -2242,6 +2516,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.Space(4f);
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUI.enabled = !IsEditing;
             if (GUILayout.Button(
                 Localization.T("vym_mode_voice"),
                 !_vymUseSimpleGroup ? _styles.PillButtonActiveStyle : _styles.PillButtonStyle,
@@ -2264,10 +2539,30 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                     _vymGroupIndex = 0;
                 }
             }
+            GUI.enabled = true;
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
-            // Group list
+            // Edit VymVoice / VymSimple: group selection is fixed to the edited entry's group.
+            if (IsEditing)
+            {
+                if (string.Equals(_editSourceType, "VymVoice", StringComparison.OrdinalIgnoreCase))
+                {
+                    _vymUseSimpleGroup = false;
+                    int groupIdx = FindVymVoiceGroupIndex(_editSourceKey);
+                    if (groupIdx >= 0 && groupIdx < VymConfigRegistry.VoiceGroups.Count)
+                        _vymGroupIndex = groupIdx;
+                }
+                else if (string.Equals(_editSourceType, "VymSimple", StringComparison.OrdinalIgnoreCase))
+                {
+                    _vymUseSimpleGroup = true;
+                    int groupIdx = FindVymSimpleGroupIndex(_editSourceKey);
+                    if (groupIdx >= 0 && groupIdx < VymConfigRegistry.SimpleGroups.Count)
+                        _vymGroupIndex = groupIdx;
+                }
+            }
+
+            // Group list (hidden while editing — the group is fixed)
             _vymGroupScroll = GUILayout.BeginScrollView(_vymGroupScroll, GUILayout.Height(140f));
             string selectedGroupKey = string.Empty;
             if (!_vymUseSimpleGroup)
@@ -2278,11 +2573,13 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                     VymVoiceArrayDescriptor desc = VymConfigRegistry.VoiceGroups[i];
                     bool sel = i == _vymGroupIndex;
                     if (sel) selectedGroupKey = desc.Key;
+                    GUI.enabled = !IsEditing;
                     if (GUILayout.Button(desc.Key, sel ? _styles.PrimaryButtonStyle : _styles.SmallButtonStyle, GUILayout.ExpandWidth(true)))
                     {
                         _vymGroupIndex = i;
                         selectedGroupKey = desc.Key;
                     }
+                    GUI.enabled = true;
                 }
             }
             else
@@ -2293,11 +2590,13 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                     VymSimpleArrayDescriptor desc = VymConfigRegistry.SimpleGroups[i];
                     bool sel = i == _vymGroupIndex;
                     if (sel) selectedGroupKey = desc.Key;
+                    GUI.enabled = !IsEditing;
                     if (GUILayout.Button(desc.Key, sel ? _styles.PrimaryButtonStyle : _styles.SmallButtonStyle, GUILayout.ExpandWidth(true)))
                     {
                         _vymGroupIndex = i;
                         selectedGroupKey = desc.Key;
                     }
+                    GUI.enabled = true;
                 }
             }
             GUILayout.EndScrollView();
@@ -2335,6 +2634,21 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                 {
                     _addError = Localization.T("err_phrases_required");
                 }
+                else if (IsEditing && !_vymUseSimpleGroup)
+                {
+                    VymVoiceInfo info = new VymVoiceInfo(
+                        _vymValue1 != null ? _vymValue1.Trim() : string.Empty,
+                        CompatHelpers.IsNullOrWhiteSpace(_vymValue2) ? null : _vymValue2.Trim(),
+                        parsedPhrases);
+                    if (_configStore.UpdateVymVoiceCommand(_editSourceKey, _editSourceIndex, info))
+                    {
+                        NotifyEditSuccess();
+                    }
+                    else
+                    {
+                        _addError = Localization.T("err_edit_target_missing");
+                    }
+                }
                 else
                 {
                     bool saved;
@@ -2360,6 +2674,246 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                     {
                         _addError = Localization.TF("warn_duplicate_phrases", string.Join(", ", parsedPhrases));
                     }
+                }
+            }
+
+            GUILayout.EndVertical();
+        }
+
+        private void DrawEditVymFaceMotionForm()
+        {
+            GUILayout.BeginVertical(_styles.SubPanelStyle, UIStyles.EmptyOptions);
+
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_vym_face") + ":", _styles.LabelStyle, GUILayout.Width(175f));
+            _edVymFace = GUILayout.TextField(_edVymFace, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_vym_blend") + ":", _styles.LabelStyle, GUILayout.Width(175f));
+            _edVymBlend = GUILayout.TextField(_edVymBlend, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_vym_tags") + ":", _styles.LabelStyle, GUILayout.Width(175f));
+            _edVymTags = GUILayout.TextField(_edVymTags, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_vym_motion") + ":", _styles.LabelStyle, GUILayout.Width(175f));
+            _edVymMotion = GUILayout.TextField(_edVymMotion, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_vym_voiceset") + ":", _styles.LabelStyle, GUILayout.Width(175f));
+            _edVymVoiceSet = GUILayout.TextField(_edVymVoiceSet, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            GUILayout.EndHorizontal();
+
+            _edVymLoop = GUILayout.Toggle(_edVymLoop, " " + Localization.T("field_vym_loop"), _styles.ToggleStyle, UIStyles.EmptyOptions);
+
+            GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
+            _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+
+            string[] parsedPhrases = ParsePhrases(_edPhrases);
+            DrawDuplicatePhraseWarning(parsedPhrases);
+
+            GUILayout.Space(4f);
+            if (GUILayout.Button(Localization.T("btn_save_apply"), _styles.PrimaryButtonStyle, GUILayout.Height(30f)))
+            {
+                string[] tags = ParsePhrases(_edVymTags);
+                string[] motion = ParsePhrases(_edVymMotion);
+                VymFaceMotionInfo info = new VymFaceMotionInfo(parsedPhrases)
+                {
+                    face = _edVymFace != null ? _edVymFace.Trim() : string.Empty,
+                    blend = _edVymBlend != null ? _edVymBlend.Trim() : string.Empty,
+                    tags = tags.Length > 0 ? tags : null,
+                    motion = motion.Length > 0 ? motion : null,
+                    loop = _edVymLoop ? "true" : "false",
+                    voiceSet = _edVymVoiceSet != null ? _edVymVoiceSet.Trim() : string.Empty
+                };
+
+                if (_configStore.UpdateVymFaceMotionCommand(_editSourceIndex, info))
+                {
+                    NotifyEditSuccess();
+                }
+                else
+                {
+                    _addError = Localization.T("err_edit_target_missing");
+                }
+            }
+
+            GUILayout.EndVertical();
+        }
+
+        private void DrawEditVymConfigForm()
+        {
+            GUILayout.BeginVertical(_styles.SubPanelStyle, UIStyles.EmptyOptions);
+
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_vym_cfg_name") + ":", _styles.LabelStyle, GUILayout.Width(175f));
+            _edVymCfgName = GUILayout.TextField(_edVymCfgName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_vym_cfg_value") + ":", _styles.LabelStyle, GUILayout.Width(175f));
+            _edVymCfgValue = GUILayout.TextField(_edVymCfgValue, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            GUILayout.EndHorizontal();
+
+            _edVymCfgInit = GUILayout.Toggle(_edVymCfgInit, " " + Localization.T("field_vym_cfg_init"), _styles.ToggleStyle, UIStyles.EmptyOptions);
+
+            GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
+            _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+
+            string[] parsedPhrases = ParsePhrases(_edPhrases);
+            DrawDuplicatePhraseWarning(parsedPhrases);
+
+            GUILayout.Space(4f);
+            if (GUILayout.Button(Localization.T("btn_save_apply"), _styles.PrimaryButtonStyle, GUILayout.Height(30f)))
+            {
+                VymConfigInfo info = new VymConfigInfo(
+                    _edVymCfgName != null ? _edVymCfgName.Trim() : string.Empty,
+                    _edVymCfgValue != null ? _edVymCfgValue.Trim() : string.Empty,
+                    _edVymCfgInit,
+                    parsedPhrases);
+
+                if (_configStore.UpdateVymConfigCommand(_editSourceIndex, info))
+                {
+                    NotifyEditSuccess();
+                }
+                else
+                {
+                    _addError = Localization.T("err_edit_target_missing");
+                }
+            }
+
+            GUILayout.EndVertical();
+        }
+
+        private void DrawEditVymMoveForm()
+        {
+            GUILayout.BeginVertical(_styles.SubPanelStyle, UIStyles.EmptyOptions);
+
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label("X:", _styles.LabelStyle, GUILayout.Width(30f));
+            _edVymMoveX = GUILayout.TextField(_edVymMoveX, _styles.TextFieldStyle, GUILayout.Width(90f));
+            GUILayout.Label("Y:", _styles.LabelStyle, GUILayout.Width(24f));
+            _edVymMoveY = GUILayout.TextField(_edVymMoveY, _styles.TextFieldStyle, GUILayout.Width(90f));
+            GUILayout.Label("Z:", _styles.LabelStyle, GUILayout.Width(24f));
+            _edVymMoveZ = GUILayout.TextField(_edVymMoveZ, _styles.TextFieldStyle, GUILayout.Width(90f));
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
+            _edVymMoveUse = GUILayout.Toggle(_edVymMoveUse, " " + Localization.T("field_vym_move_use"), _styles.ToggleStyle, UIStyles.EmptyOptions);
+
+            GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
+            _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+
+            string[] parsedPhrases = ParsePhrases(_edPhrases);
+            DrawDuplicatePhraseWarning(parsedPhrases);
+
+            GUILayout.Space(4f);
+            if (GUILayout.Button(Localization.T("btn_save_apply"), _styles.PrimaryButtonStyle, GUILayout.Height(30f)))
+            {
+                float x, y, z;
+                bool okX = CompatHelpers.TryParseFloatInvariant(_edVymMoveX, out x);
+                bool okY = CompatHelpers.TryParseFloatInvariant(_edVymMoveY, out y);
+                bool okZ = CompatHelpers.TryParseFloatInvariant(_edVymMoveZ, out z);
+                if (!okX || !okY || !okZ)
+                {
+                    _addError = Localization.T("err_key_invalid");
+                }
+                else
+                {
+                    VymMoveInfo info = new VymMoveInfo(new Vector3(x, y, z), _edVymMoveUse, parsedPhrases);
+                    if (_configStore.UpdateVymMoveCommand(_editSourceIndex, info))
+                    {
+                        NotifyEditSuccess();
+                    }
+                    else
+                    {
+                        _addError = Localization.T("err_edit_target_missing");
+                    }
+                }
+            }
+
+            GUILayout.EndVertical();
+        }
+
+        private void DrawEditVymSimpleForm()
+        {
+            GUILayout.BeginVertical(_styles.SubPanelStyle, UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_vym_group") + " " + _editSourceKey, _styles.BoldLabelStyle, UIStyles.EmptyOptions);
+
+            GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
+            if (!_editFormLoaded)
+            {
+                _editFormLoaded = true;
+                VymSimpleArrayDescriptor desc;
+                if (VymConfigRegistry.TryGetSimpleGroup(_editSourceKey, out desc) &&
+                    _configStore != null && _configStore.VymConfig != null)
+                {
+                    _edPhrases = ToPhraseText(desc.Getter(_configStore.VymConfig));
+                }
+            }
+            _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+
+            string[] parsedPhrases = ParsePhrases(_edPhrases);
+            DrawDuplicatePhraseWarning(parsedPhrases);
+
+            GUILayout.Space(4f);
+            if (GUILayout.Button(Localization.T("btn_save_apply"), _styles.PrimaryButtonStyle, GUILayout.Height(30f)))
+            {
+                if (parsedPhrases.Length == 0)
+                {
+                    _addError = Localization.T("err_phrases_required");
+                }
+                else if (_configStore.ReplaceVymSimplePhrases(_editSourceKey, parsedPhrases))
+                {
+                    NotifyEditSuccess();
+                }
+                else
+                {
+                    _addError = Localization.T("err_edit_target_missing");
+                }
+            }
+
+            GUILayout.EndVertical();
+        }
+
+        private void DrawEditConfigCommandForm()
+        {
+            GUILayout.BeginVertical(_styles.SubPanelStyle, UIStyles.EmptyOptions);
+
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_cfg_name") + ":", _styles.LabelStyle, GUILayout.Width(175f));
+            _edCfgName = GUILayout.TextField(_edCfgName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_cfg_value") + ":", _styles.LabelStyle, GUILayout.Width(175f));
+            _edCfgValue = GUILayout.TextField(_edCfgValue, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            GUILayout.EndHorizontal();
+
+            GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
+            _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+
+            string[] parsedPhrases = ParsePhrases(_edPhrases);
+            DrawDuplicatePhraseWarning(parsedPhrases);
+
+            GUILayout.Space(4f);
+            if (GUILayout.Button(Localization.T("btn_save_apply"), _styles.PrimaryButtonStyle, GUILayout.Height(30f)))
+            {
+                ConfigInfo info = new ConfigInfo(
+                    _edCfgName != null ? _edCfgName.Trim() : string.Empty,
+                    _edCfgValue != null ? _edCfgValue.Trim() : string.Empty,
+                    parsedPhrases);
+                if (_configStore.UpdateConfigCommand(_editSourceIndex, info))
+                {
+                    NotifyEditSuccess();
+                }
+                else
+                {
+                    _addError = Localization.T("err_edit_target_missing");
                 }
             }
 
@@ -2396,6 +2950,444 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             _addSuccess = Localization.T("save_success");
             _addSuccessExpireTime = Time.realtimeSinceStartup + 3f;
             ShowToast(_addSuccess);
+        }
+
+        private void NotifyEditSuccess()
+        {
+            _addError = string.Empty;
+            _editKind = EditKind.None;
+            _addSuccess = Localization.T("edit_success");
+            _addSuccessExpireTime = Time.realtimeSinceStartup + 3f;
+            _activeTab = MainTab.Commands;
+            ShowToast(_addSuccess);
+        }
+
+        private static string ToPhraseText(string[] phrases)
+        {
+            if (phrases == null || phrases.Length == 0) return string.Empty;
+            List<string> list = new List<string>(phrases.Length);
+            for (int i = 0; i < phrases.Length; i++)
+            {
+                if (!CompatHelpers.IsNullOrWhiteSpace(phrases[i]))
+                    list.Add(phrases[i].Trim());
+            }
+            return string.Join(", ", list.ToArray());
+        }
+
+        private static bool CanEditCommand(VoiceCommandItem item)
+        {
+            if (item == null || CompatHelpers.IsNullOrWhiteSpace(item.SourceType))
+                return false;
+
+            string st = item.SourceType.Trim();
+            bool indexed = item.SourceIndex >= 0;
+            if (string.Equals(st, "Shortcut", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(st, "ShapeKey", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(st, "ShapeKeyAnimation", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(st, "Prop", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(st, "YotogiAlias", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(st, "YotogiLive", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(st, "VymVoice", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(st, "VymFaceMotion", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(st, "VymConfig", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(st, "VymMove", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(st, "Config", StringComparison.OrdinalIgnoreCase))
+            {
+                return indexed;
+            }
+
+            if (string.Equals(st, "BuiltIn", StringComparison.OrdinalIgnoreCase))
+            {
+                return !CompatHelpers.IsNullOrWhiteSpace(item.SourceKey);
+            }
+
+            if (string.Equals(st, "VymSimple", StringComparison.OrdinalIgnoreCase))
+            {
+                return !CompatHelpers.IsNullOrWhiteSpace(item.SourceKey);
+            }
+
+            return false;
+        }
+
+        private void BeginEditExisting(VoiceCommandItem item)
+        {
+            if (_configStore == null || item == null || !CanEditCommand(item))
+                return;
+
+            // For live Yotogi commands backed by a stored alias, remember which alias index to edit.
+            bool isYotogiLive = string.Equals(item.SourceType, "YotogiLive", StringComparison.OrdinalIgnoreCase);
+            string effectiveSourceType = isYotogiLive ? "YotogiAlias" : item.SourceType;
+            int effectiveSourceIndex = item.SourceIndex;
+            if (isYotogiLive && effectiveSourceIndex < 0 && !CompatHelpers.IsNullOrWhiteSpace(item.SourceKey))
+            {
+                effectiveSourceIndex = FindYotogiAliasIndexByCommand(item.SourceKey);
+            }
+            if (isYotogiLive && effectiveSourceIndex < 0)
+            {
+                return;
+            }
+
+            ClearActivePreview();
+            ResetEditFields();
+            _addError = string.Empty;
+            _addSuccess = string.Empty;
+            _pendingDeleteKey = string.Empty;
+
+            string st = effectiveSourceType != null ? effectiveSourceType.Trim() : string.Empty;
+            _editSourceType = st;
+            _editSourceIndex = effectiveSourceIndex;
+            _editSourceKey = item.SourceKey ?? string.Empty;
+            _editTitle = !CompatHelpers.IsNullOrWhiteSpace(item.DisplayName) ? item.DisplayName : st;
+            _editFormLoaded = false;
+
+            for (int i = 0; i < QuickKeys.Length; i++)
+            {
+                if (string.Equals(QuickKeys[i], _scKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    _scKey = QuickKeys[i];
+                    break;
+                }
+            }
+
+            if (string.Equals(st, "Shortcut", StringComparison.OrdinalIgnoreCase))
+            {
+                ShortcutEntry entry = FindShortcut(_editSourceIndex);
+                if (entry == null) { _editKind = EditKind.None; return; }
+                _editKind = EditKind.Standard;
+                _activeAddType = AddCommandType.Shortcut;
+                _scName = entry.name ?? string.Empty;
+                _scLabel = entry.label ?? string.Empty;
+                _scKey = entry.key ?? string.Empty;
+                _scShift = entry.shift;
+                _scCtrl = entry.ctrl;
+                _scAlt = entry.alt;
+                _scSceneRegex = entry.sceneRegex ?? string.Empty;
+                _scSceneId = entry.sceneId ?? string.Empty;
+                _scPhrases = ToPhraseText(entry.voice);
+            }
+            else if (string.Equals(st, "ShapeKey", StringComparison.OrdinalIgnoreCase))
+            {
+                ShapeKeyInfo info = FindShapeKey(_editSourceIndex);
+                if (info == null) { _editKind = EditKind.None; return; }
+                _editKind = EditKind.Standard;
+                _activeAddType = AddCommandType.ShapeKeyStatic;
+                _skName = info.shapeKey ?? string.Empty;
+                _skStaticValue = info.value;
+                _skSlot = info.slot ?? string.Empty;
+                _skStaticPhrases = ToPhraseText(info.voice);
+            }
+            else if (string.Equals(st, "ShapeKeyAnimation", StringComparison.OrdinalIgnoreCase))
+            {
+                ShapeKeyAnimationInfo info = FindShapeKeyAnim(_editSourceIndex);
+                if (info == null) { _editKind = EditKind.None; return; }
+                _editKind = EditKind.Standard;
+                _activeAddType = AddCommandType.ShapeKeyAnim;
+                _skName = info.shapeKey ?? string.Empty;
+                _skSlot = info.slot ?? string.Empty;
+                _skAnimMin = info.min;
+                _skAnimMax = info.max;
+                _skAnimSpeed = info.speed;
+                _skStopBehavior = ParseStopBehaviorValue(info.stopBehavior);
+                _skAnimMode = ParseAnimModeValue(info.animMode);
+                _skAnimStartPhrases = ToPhraseText(info.startVoice);
+                _skAnimStopPhrases = ToPhraseText(info.stopVoice);
+            }
+            else if (string.Equals(st, "Prop", StringComparison.OrdinalIgnoreCase))
+            {
+                PropVoiceInfo info = FindProp(_editSourceIndex);
+                if (info == null) { _editKind = EditKind.None; return; }
+                _editKind = EditKind.Standard;
+                _activeAddType = AddCommandType.Prop;
+                _editOriginalProp = info;
+                _propMpn = string.Empty;
+                _propFilename = string.Empty;
+                _propTemp = true;
+                if (info.props != null && info.props.Length > 0 && info.props[0] != null)
+                {
+                    _propMpn = info.props[0].mpn ?? string.Empty;
+                    _propFilename = info.props[0].filename ?? string.Empty;
+                    _propTemp = info.props[0].temp;
+                }
+                _propEnableMask = false;
+                _propMaskSlot = string.Empty;
+                _propMaskVisible = "false";
+                if (info.masks != null && info.masks.Length > 0 && info.masks[0] != null)
+                {
+                    _propEnableMask = true;
+                    _propMaskSlot = info.masks[0].slot ?? string.Empty;
+                    _propMaskVisible = info.masks[0].visible ?? "false";
+                }
+                _propPhrases = ToPhraseText(info.voice);
+            }
+            else if (string.Equals(st, "YotogiAlias", StringComparison.OrdinalIgnoreCase))
+            {
+                YotogiVoiceInfo info = FindYotogiAlias(_editSourceIndex);
+                if (info == null) { _editKind = EditKind.None; return; }
+                _editKind = EditKind.Standard;
+                _activeAddType = AddCommandType.YotogiAlias;
+                _yotogiCmd = info.command ?? string.Empty;
+                _yotogiSkill = info.skill ?? string.Empty;
+                _yotogiPhrases = ToPhraseText(info.alias);
+            }
+            else if (string.Equals(st, "BuiltIn", StringComparison.OrdinalIgnoreCase))
+            {
+                BuiltInActionDescriptor desc;
+                if (!BuiltInVoiceActions.TryGet(_editSourceKey, out desc)) { _editKind = EditKind.None; return; }
+                _editKind = EditKind.Standard;
+                _activeAddType = AddCommandType.BuiltInAction;
+                _selectedBuiltInKey = desc.Key;
+                _edPhrases = ToPhraseText(desc.Getter(_configStore.VoiceConfig));
+            }
+            else if (string.Equals(st, "VymVoice", StringComparison.OrdinalIgnoreCase))
+            {
+                VymVoiceInfo info = FindVymVoice(_editSourceKey, _editSourceIndex);
+                VymVoiceArrayDescriptor desc;
+                if (info == null || !VymConfigRegistry.TryGetVoiceGroup(_editSourceKey, out desc))
+                {
+                    _editKind = EditKind.None;
+                    return;
+                }
+                _editKind = EditKind.Standard;
+                _activeAddType = AddCommandType.Vym;
+                _vymUseSimpleGroup = false;
+                _vymGroupIndex = FindVymVoiceGroupIndex(_editSourceKey);
+                _vymValue1 = info.value ?? string.Empty;
+                _vymValue2 = info.value2 ?? string.Empty;
+                _vymPhrases = ToPhraseText(info.voice);
+            }
+            else if (string.Equals(st, "VymSimple", StringComparison.OrdinalIgnoreCase))
+            {
+                VymSimpleArrayDescriptor desc;
+                if (!VymConfigRegistry.TryGetSimpleGroup(_editSourceKey, out desc)) { _editKind = EditKind.None; return; }
+                _editKind = EditKind.VymSimple;
+                _activeAddType = AddCommandType.Vym;
+                _edPhrases = ToPhraseText(desc.Getter(_configStore.VymConfig));
+            }
+            else if (string.Equals(st, "VymFaceMotion", StringComparison.OrdinalIgnoreCase))
+            {
+                VymFaceMotionInfo info = FindVymFaceMotion(_editSourceIndex);
+                if (info == null) { _editKind = EditKind.None; return; }
+                _editKind = EditKind.VymFaceMotion;
+                _activeAddType = AddCommandType.Vym;
+                _edVymFace = info.face ?? string.Empty;
+                _edVymBlend = info.blend ?? string.Empty;
+                _edVymTags = info.tags != null ? string.Join(", ", info.tags) : string.Empty;
+                _edVymMotion = info.motion != null ? string.Join(", ", info.motion) : string.Empty;
+                _edVymLoop = string.IsNullOrEmpty(info.loop) || string.Equals(info.loop, "true", StringComparison.OrdinalIgnoreCase);
+                _edVymVoiceSet = info.voiceSet ?? string.Empty;
+                _edPhrases = ToPhraseText(info.voice);
+            }
+            else if (string.Equals(st, "VymConfig", StringComparison.OrdinalIgnoreCase))
+            {
+                VymConfigInfo info = FindVymConfig(_editSourceIndex);
+                if (info == null) { _editKind = EditKind.None; return; }
+                _editKind = EditKind.VymConfig;
+                _activeAddType = AddCommandType.Vym;
+                _edVymCfgName = info.name ?? string.Empty;
+                _edVymCfgValue = info.value ?? string.Empty;
+                _edVymCfgInit = info.init;
+                _edPhrases = ToPhraseText(info.voice);
+            }
+            else if (string.Equals(st, "VymMove", StringComparison.OrdinalIgnoreCase))
+            {
+                VymMoveInfo info = FindVymMove(_editSourceIndex);
+                if (info == null) { _editKind = EditKind.None; return; }
+                _editKind = EditKind.VymMove;
+                _activeAddType = AddCommandType.Vym;
+                _edVymMoveX = info.move.x.ToString("0.###", CultureInfo.InvariantCulture);
+                _edVymMoveY = info.move.y.ToString("0.###", CultureInfo.InvariantCulture);
+                _edVymMoveZ = info.move.z.ToString("0.###", CultureInfo.InvariantCulture);
+                _edVymMoveUse = info.useMoveValue;
+                _edPhrases = ToPhraseText(info.voice);
+            }
+            else if (string.Equals(st, "Config", StringComparison.OrdinalIgnoreCase))
+            {
+                ConfigInfo info = FindConfigInfo(_editSourceIndex);
+                if (info == null) { _editKind = EditKind.None; return; }
+                _editKind = EditKind.ConfigCommand;
+                _edCfgName = info.name ?? string.Empty;
+                _edCfgValue = info.value ?? string.Empty;
+                _edPhrases = ToPhraseText(info.voice);
+            }
+            else
+            {
+                _editKind = EditKind.None;
+                return;
+            }
+
+            _activeTab = MainTab.AddCommand;
+            _pickerDirty = true;
+            _equippedDirty = true;
+        }
+
+        private void CancelEditExisting()
+        {
+            if (!IsEditing) return;
+            ResetEditFields();
+            _addError = string.Empty;
+        }
+
+        private void ResetEditFields()
+        {
+            _editKind = EditKind.None;
+            _editSourceType = string.Empty;
+            _editSourceIndex = -1;
+            _editSourceKey = string.Empty;
+            _editTitle = string.Empty;
+            _editOriginalProp = null;
+
+            _edVymFace = string.Empty;
+            _edVymBlend = string.Empty;
+            _edVymTags = string.Empty;
+            _edVymMotion = string.Empty;
+            _edVymVoiceSet = string.Empty;
+            _edVymLoop = true;
+            _edVymCfgName = string.Empty;
+            _edVymCfgValue = string.Empty;
+            _edVymCfgInit = false;
+            _edVymMoveX = "0";
+            _edVymMoveY = "0";
+            _edVymMoveZ = "0";
+            _edVymMoveUse = true;
+            _edCfgName = string.Empty;
+            _edCfgValue = string.Empty;
+            _edPhrases = string.Empty;
+            _editFormLoaded = false;
+        }
+
+        private ShortcutEntry FindShortcut(int index)
+        {
+            if (_configStore == null || _configStore.ShortcutsConfig == null ||
+                _configStore.ShortcutsConfig.shortcuts == null) return null;
+            if (index < 0 || index >= _configStore.ShortcutsConfig.shortcuts.Count) return null;
+            return _configStore.ShortcutsConfig.shortcuts[index];
+        }
+
+        private ShapeKeyInfo FindShapeKey(int index)
+        {
+            if (_configStore == null || _configStore.VoiceConfig == null ||
+                _configStore.VoiceConfig.shapeKeyList == null) return null;
+            if (index < 0 || index >= _configStore.VoiceConfig.shapeKeyList.Count) return null;
+            return _configStore.VoiceConfig.shapeKeyList[index];
+        }
+
+        private ShapeKeyAnimationInfo FindShapeKeyAnim(int index)
+        {
+            if (_configStore == null || _configStore.VoiceConfig == null ||
+                _configStore.VoiceConfig.shapeKeyAnimationList == null) return null;
+            if (index < 0 || index >= _configStore.VoiceConfig.shapeKeyAnimationList.Count) return null;
+            return _configStore.VoiceConfig.shapeKeyAnimationList[index];
+        }
+
+        private PropVoiceInfo FindProp(int index)
+        {
+            if (_configStore == null || _configStore.VoiceConfig == null ||
+                _configStore.VoiceConfig.propVoiceList == null) return null;
+            if (index < 0 || index >= _configStore.VoiceConfig.propVoiceList.Count) return null;
+            return _configStore.VoiceConfig.propVoiceList[index];
+        }
+
+        private YotogiVoiceInfo FindYotogiAlias(int index)
+        {
+            if (_configStore == null || _configStore.VoiceConfig == null ||
+                _configStore.VoiceConfig.yotogiVoiceList == null) return null;
+            if (index < 0 || index >= _configStore.VoiceConfig.yotogiVoiceList.Count) return null;
+            return _configStore.VoiceConfig.yotogiVoiceList[index];
+        }
+
+        private int FindYotogiAliasIndexByCommand(string command)
+        {
+            if (_configStore == null || _configStore.VoiceConfig == null ||
+                _configStore.VoiceConfig.yotogiVoiceList == null) return -1;
+
+            for (int i = 0; i < _configStore.VoiceConfig.yotogiVoiceList.Count; i++)
+            {
+                YotogiVoiceInfo info = _configStore.VoiceConfig.yotogiVoiceList[i];
+                if (info != null && !CompatHelpers.IsNullOrWhiteSpace(info.command) &&
+                    string.Equals(info.command.Trim(), command.Trim(), StringComparison.Ordinal))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private ConfigInfo FindConfigInfo(int index)
+        {
+            if (_configStore == null || _configStore.VoiceConfig == null ||
+                _configStore.VoiceConfig.config == null) return null;
+            if (index < 0 || index >= _configStore.VoiceConfig.config.Length) return null;
+            return _configStore.VoiceConfig.config[index];
+        }
+
+        private VymVoiceInfo FindVymVoice(string groupKey, int index)
+        {
+            VymVoiceArrayDescriptor desc;
+            if (_configStore == null || _configStore.VymConfig == null) return null;
+            if (!VymConfigRegistry.TryGetVoiceGroup(groupKey, out desc)) return null;
+            VymVoiceInfo[] array = desc.Getter(_configStore.VymConfig);
+            if (array == null || index < 0 || index >= array.Length) return null;
+            return array[index];
+        }
+
+        private VymFaceMotionInfo FindVymFaceMotion(int index)
+        {
+            if (_configStore == null || _configStore.VymConfig == null ||
+                _configStore.VymConfig.vymFaceMotion == null) return null;
+            if (index < 0 || index >= _configStore.VymConfig.vymFaceMotion.Length) return null;
+            return _configStore.VymConfig.vymFaceMotion[index];
+        }
+
+        private VymConfigInfo FindVymConfig(int index)
+        {
+            if (_configStore == null || _configStore.VymConfig == null ||
+                _configStore.VymConfig.vymConfig == null) return null;
+            if (index < 0 || index >= _configStore.VymConfig.vymConfig.Length) return null;
+            return _configStore.VymConfig.vymConfig[index];
+        }
+
+        private VymMoveInfo FindVymMove(int index)
+        {
+            if (_configStore == null || _configStore.VymConfig == null ||
+                _configStore.VymConfig.vymCamMove == null) return null;
+            if (index < 0 || index >= _configStore.VymConfig.vymCamMove.Length) return null;
+            return _configStore.VymConfig.vymCamMove[index];
+        }
+
+        private int FindVymVoiceGroupIndex(string groupKey)
+        {
+            for (int i = 0; i < VymConfigRegistry.VoiceGroups.Count; i++)
+            {
+                if (string.Equals(VymConfigRegistry.VoiceGroups[i].Key, groupKey, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+            return 0;
+        }
+
+        private int FindVymSimpleGroupIndex(string groupKey)
+        {
+            for (int i = 0; i < VymConfigRegistry.SimpleGroups.Count; i++)
+            {
+                if (string.Equals(VymConfigRegistry.SimpleGroups[i].Key, groupKey, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+            return 0;
+        }
+
+        private static ShapeKeyStopBehavior ParseStopBehaviorValue(string raw)
+        {
+            ShapeKeyStopBehavior parsed;
+            if (CompatHelpers.TryParseEnum<ShapeKeyStopBehavior>(raw, true, out parsed))
+                return parsed;
+            return ShapeKeyStopBehavior.HoldCurrent;
+        }
+
+        private static ShapeKeyAnimMode ParseAnimModeValue(string raw)
+        {
+            ShapeKeyAnimMode parsed;
+            if (CompatHelpers.TryParseEnum<ShapeKeyAnimMode>(raw, true, out parsed))
+                return parsed;
+            return ShapeKeyAnimMode.PingPong;
         }
 
         // =====================================================================

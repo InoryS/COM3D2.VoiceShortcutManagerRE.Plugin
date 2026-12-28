@@ -646,6 +646,17 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             NotifyMutated();
         }
 
+        public bool UpdatePropCommand(int index, PropVoiceInfo entry)
+        {
+            if (entry == null) return false;
+            VoiceConfig.Normalize();
+            if (index < 0 || index >= VoiceConfig.propVoiceList.Count) return false;
+            VoiceConfig.propVoiceList[index] = entry;
+            SaveVoiceConfig();
+            NotifyMutated();
+            return true;
+        }
+
         public bool RemovePropCommand(int index)
         {
             VoiceConfig.Normalize();
@@ -665,11 +676,52 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             NotifyMutated();
         }
 
+        public bool UpdateYotogiAlias(int index, YotogiVoiceInfo entry)
+        {
+            if (entry == null) return false;
+            VoiceConfig.Normalize();
+            if (index < 0 || index >= VoiceConfig.yotogiVoiceList.Count) return false;
+            VoiceConfig.yotogiVoiceList[index] = entry;
+            SaveVoiceConfig();
+            NotifyMutated();
+            return true;
+        }
+
         public bool RemoveYotogiAlias(int index)
         {
             VoiceConfig.Normalize();
             if (index < 0 || index >= VoiceConfig.yotogiVoiceList.Count) return false;
             VoiceConfig.yotogiVoiceList.RemoveAt(index);
+            SaveVoiceConfig();
+            NotifyMutated();
+            return true;
+        }
+
+        /// <summary>
+        /// Replaces the whole phrase array of a built-in voice action (empty/null restores no phrases).
+        /// Used by the UI edit workflow; Add/RemoveBuiltInActionPhrase remain for incremental edits.
+        /// </summary>
+        public bool UpdateBuiltInActionPhrases(string actionKey, string[] newPhrases)
+        {
+            BuiltInActionDescriptor descriptor;
+            if (!BuiltInVoiceActions.TryGet(actionKey, out descriptor)) return false;
+
+            string[] cleaned = CompatHelpers.CleanPhrases(newPhrases ?? new string[0]);
+            VoiceConfig.Normalize();
+            descriptor.Setter(VoiceConfig, cleaned);
+            SaveVoiceConfig();
+            NotifyMutated();
+            return true;
+        }
+
+        public bool UpdateConfigCommand(int index, ConfigInfo entry)
+        {
+            if (entry == null) return false;
+            VoiceConfig.Normalize();
+            if (VoiceConfig.config == null || index < 0 || index >= VoiceConfig.config.Length) return false;
+            ConfigInfo[] copy = (ConfigInfo[])VoiceConfig.config.Clone();
+            copy[index] = entry;
+            VoiceConfig.config = copy;
             SaveVoiceConfig();
             NotifyMutated();
             return true;
@@ -753,6 +805,40 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             return true;
         }
 
+        public bool UpdateVymVoiceCommand(string groupKey, int index, VymVoiceInfo entry)
+        {
+            VymVoiceArrayDescriptor descriptor;
+            if (entry == null) return false;
+            if (!VymConfigRegistry.TryGetVoiceGroup(groupKey, out descriptor)) return false;
+
+            VymConfig.Normalize();
+            VymVoiceInfo[] existing = descriptor.Getter(VymConfig) ?? new VymVoiceInfo[0];
+            if (index < 0 || index >= existing.Length) return false;
+
+            List<VymVoiceInfo> list = new List<VymVoiceInfo>(existing);
+            list[index] = entry;
+            descriptor.Setter(VymConfig, list.ToArray());
+            SaveVymConfig();
+            NotifyMutated();
+            return true;
+        }
+
+        /// <summary>
+        /// Replaces the whole phrase array of a VYM simple group (used when editing an existing group from the UI).
+        /// </summary>
+        public bool ReplaceVymSimplePhrases(string groupKey, string[] newPhrases)
+        {
+            VymSimpleArrayDescriptor descriptor;
+            if (!VymConfigRegistry.TryGetSimpleGroup(groupKey, out descriptor)) return false;
+
+            VymConfig.Normalize();
+            string[] cleaned = CompatHelpers.CleanPhrases(newPhrases ?? new string[0]);
+            descriptor.Setter(VymConfig, cleaned);
+            SaveVymConfig();
+            NotifyMutated();
+            return true;
+        }
+
         public bool RemoveVymVoiceCommand(string groupKey, int index)
         {
             VymVoiceArrayDescriptor descriptor;
@@ -810,6 +896,48 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             VymConfig.vymFaceMotion = list.ToArray();
             SaveVymConfig();
             NotifyMutated();
+        }
+
+        public bool UpdateVymFaceMotionCommand(int index, VymFaceMotionInfo entry)
+        {
+            if (entry == null) return false;
+            VymConfig.Normalize();
+            if (index < 0 || index >= VymConfig.vymFaceMotion.Length) return false;
+
+            VymFaceMotionInfo[] copy = (VymFaceMotionInfo[])VymConfig.vymFaceMotion.Clone();
+            copy[index] = entry;
+            VymConfig.vymFaceMotion = copy;
+            SaveVymConfig();
+            NotifyMutated();
+            return true;
+        }
+
+        public bool UpdateVymConfigCommand(int index, VymConfigInfo entry)
+        {
+            if (entry == null) return false;
+            VymConfig.Normalize();
+            if (index < 0 || index >= VymConfig.vymConfig.Length) return false;
+
+            VymConfigInfo[] copy = (VymConfigInfo[])VymConfig.vymConfig.Clone();
+            copy[index] = entry;
+            VymConfig.vymConfig = copy;
+            SaveVymConfig();
+            NotifyMutated();
+            return true;
+        }
+
+        public bool UpdateVymMoveCommand(int index, VymMoveInfo entry)
+        {
+            if (entry == null) return false;
+            VymConfig.Normalize();
+            if (index < 0 || index >= VymConfig.vymCamMove.Length) return false;
+
+            VymMoveInfo[] copy = (VymMoveInfo[])VymConfig.vymCamMove.Clone();
+            copy[index] = entry;
+            VymConfig.vymCamMove = copy;
+            SaveVymConfig();
+            NotifyMutated();
+            return true;
         }
 
         public bool RemoveVymFaceMotionCommand(int index)

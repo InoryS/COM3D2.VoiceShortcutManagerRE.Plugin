@@ -20,7 +20,7 @@ Control Yotogi commands, clothing/accessory slots, props, persistent ShapeKeys &
    - Open anytime via **`Ctrl + F8`** (configurable) or the GearMenu button (the Manager UI button uses the voice recognition icon and reflects microphone state; there is no separate Mic toggle button).
    - **Scene-Aware Command Browser**: Lists voice commands grouped by category (Yotogi, Clothing, Props, ShapeKeys, ShapeKey Animations, Face/System, VibeYourMaid, Shortcuts), filtered to what is valid in the current scene—with a toggle to inspect unavailable commands and why they are currently unavailable.
    - **Search, Test & Diagnostics**: Real-time search/filter, one-click test execution without speaking, live recognition history with confidence levels, and duplicate phrase conflict diagnostics.
-   - **Create & Manage Commands In-Game (Instant Hot-Reload)**: Add or delete voice commands directly in the UI—automatically persisted to XML and hot-reloaded into Windows speech recognition:
+   - **Create & Manage Commands In-Game (Instant Hot-Reload)**: Add, **edit**, or delete voice commands directly in the UI—click the **Edit** button on any command card to pre-fill the form and update it in place. All changes are persisted to XML and hot-reloaded into Windows speech recognition:
      - **Shortcuts**: Bind voice phrases & GearMenu entries to keyboard shortcuts.
      - **ShapeKeys**: Browse live ShapeKeys on active maids with real-time value preview before saving.
      - **ShapeKey Animations**: Configure `min` / `max` / `speed`, stop behavior (`HoldCurrent`, `ResetToZero`, `ReleaseToGame`) and animation mode (`PingPong`, `Increase`, `Decrease`, `Random`).
@@ -229,7 +229,7 @@ Original README license excerpt:
    - 随时按下 **`Ctrl + F8`**（可在配置中修改）或点击齿轮菜单按钮呼出（该按钮已改用语音识别图标并随麦克风状态切换图标，不再提供单独的麦克风开关按钮）。
    - **场景感知指令总览**：按分类（夜伽、服装配饰、道具、ShapeKey、ShapeKey 动画、表情/系统、VibeYourMaid、快捷键）展示当前场景实际可用的语音指令；也可切换查看当前不可用指令及不可用原因。
    - **搜索、一键测试与诊断**：支持关键字搜索过滤、无需开口即可一键测试执行、实时语音识别历史与置信度显示，以及重复语音短语冲突提示。
-   - **界面内新建/管理指令并即时热重载**：无需手改 XML，直接在游戏内新增或删除语音指令，保存后自动重载 Windows 语音识别词库：
+   - **界面内新建/管理指令并即时热重载**：无需手改 XML，直接在游戏内新增、**编辑**或删除语音指令；点击任意指令卡片上的**编辑**按钮即可在表单中回填并原位修改，保存后自动重载 Windows 语音识别词库：
      - **快捷键（Shortcuts）**：绑定语音短语、齿轮菜单按钮与组合键。
      - **ShapeKey**：实时浏览当前女仆身上已加载的 ShapeKey，支持滑块实时预览效果后再保存。
      - **ShapeKey 动画**：配置 `min` / `max` / `speed`、停止行为（保持当前值 / 归零 / 交还游戏）以及动画模式（往复 `PingPong` / 递增 `Increase` / 递减 `Decrease` / 随机 `Random`）。
