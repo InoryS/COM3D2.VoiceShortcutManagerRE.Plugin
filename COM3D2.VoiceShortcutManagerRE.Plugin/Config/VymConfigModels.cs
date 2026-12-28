@@ -1,3 +1,6 @@
+// VymConfig.xml 的数据模型与默认配置。
+// 本文件只是一张「日语语音触发词 -> VYM 方法参数」的对照表，不含执行逻辑；
+// 真正的调用发生在 Commands/VymBridge.cs 的 ExecuteVoiceGroup / ExecuteSimpleGroup。
 using System;
 using System.Collections.Generic;
 using System.Xml.Serialization;
@@ -5,22 +8,33 @@ using UnityEngine;
 
 namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
 {
+    /// <summary>
+    /// 一条 VYM 语音指令：玩家说出 <c>voice</c> 里的任意一个触发词，就以 (<c>value</c>, <c>value2</c>)
+    /// 为参数调用 VYM 的对应方法。具体调哪个方法由条目所在的数组决定（见 <see cref="VymConfigRegistry"/>）。
+    /// 通用语音设置用：最多用两个字符串保存参数值。
+    /// 绝大多数条目只有一个参数（value2 为 null），只有 vymCamTarget、vymCamManHead、vymCollider 三组会用到 value2。
+    /// </summary>
     public class VymVoiceInfo
     {
+        // 第 1 个参数，按目标方法的参数类型解析（存成字符串只是为了能经 XML 序列化）
         public string value;
+        // 第 2 个参数（可空），按目标方法的参数类型解析
         public string value2;
+        // 触发词：玩家说出的日语口令，可以配多个同义说法
         public string[] voice;
 
         public VymVoiceInfo()
         {
         }
 
+        // 单参数版本
         public VymVoiceInfo(string value, string[] voice)
         {
             this.value = value;
             this.voice = voice;
         }
 
+        // 双参数版本
         public VymVoiceInfo(string value, string value2, string[] voice)
         {
             this.value = value;
@@ -29,6 +43,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
         }
     }
 
+    // 相机移动用的向量信息：move 是方向/位移；useMoveValue 为 true 表示连续移动，false 表示按 5cm 步长移动一次
     public class VymMoveInfo
     {
         public Vector3 move;
@@ -47,25 +62,28 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
         }
     }
 
+    /// 同时修改表情、动作和语音集
     public class VymFaceMotionInfo
     {
-        public string face;
-        public string blend;
-        public string[] tags;
-        public string[] motion;
-        public string loop;
-        public string voiceSet;
-        public string[] voice;
+        public string face; // 表情名
+        public string blend; // 表情混合串，为 null 表示不修改表情混合
+        public string[] tags; // 表情细节（"标签:值" 数组）
+        public string[] motion; // 动作文件列表（不需要 .anm 后缀）
+        public string loop; // 最后一个动作是否循环；false 时停止后下一个动作不做 CrossFade ※为不写入配置文件而用字符串保存
+        public string voiceSet; // 语音集文件名
+        public string[] voice; // 触发词
 
         public VymFaceMotionInfo()
         {
         }
 
+        // 先设置语音关键词
         public VymFaceMotionInfo(string[] voice)
         {
             this.voice = voice;
         }
 
+        // 只设置表情
         public VymFaceMotionInfo addFace(string face, string blend)
         {
             this.face = face;
@@ -73,19 +91,22 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             return this;
         }
 
+        // 只设置表情细节
         public VymFaceMotionInfo addFaceTag(string[] tags)
         {
             this.tags = tags;
             return this;
         }
 
+        // 只设置动作
         public VymFaceMotionInfo addMotion(string[] motion, bool loop)
         {
             this.motion = motion;
-            this.loop = loop ? "true" : "false";
+            this.loop = loop ? "true" : "false"; // 存小写
             return this;
         }
 
+        // 只设置语音集
         public VymFaceMotionInfo addVoiceSet(string voiceSet)
         {
             this.voiceSet = voiceSet;
@@ -93,12 +114,13 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
         }
     }
 
+    // 修改 VYM 配置用：name 是配置字段名，value 是要写入的值
     public class VymConfigInfo
     {
-        public string name;
-        public string value;
-        public bool init;
-        public string[] voice;
+        public string name; // 配置字段名
+        public string value; // 非字符串类型会先解析再 SetValue
+        public bool init; // true 时执行与重新加载配置相同的初始化处理
+        public string[] voice; // 触发词
 
         public VymConfigInfo()
         {
@@ -113,25 +135,34 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
         }
     }
 
+    /// <summary>
+    /// VymConfig.xml 反序列化后的配置数据：所有字段都是「触发词 -> 参数」表，外加一组 VYM 配置修改项。
+    /// </summary>
     [XmlRoot("VymConfig")]
     public class VymConfigData
     {
+        // 构造函数，XML 反序列化需要
         public VymConfigData()
         {
         }
 
+        // 修改 VYM 的配置
+        // bool 字段可填 "toggle" 表示取反；init 为 true 表示需要重新初始化配置
         public VymConfigInfo[] vymConfig =
         {
             new VymConfigInfo("mainGuiFlag", "1", false, new string[] { "リモコン表示" }),
             new VymConfigInfo("mainGuiFlag", "0", false, new string[] { "リモコン非表示" }),
             new VymConfigInfo("osawariEnabled", "true", false, new string[] { "おさわり開始", "おさわり有効" }),
             new VymConfigInfo("osawariEnabled", "false", false, new string[] { "おさわり終了", "おさわり無効" }),
+            // VR 用
             new VymConfigInfo("vrCameraMoveLimit", "true", false, new string[] { "最短制限" }),
             new VymConfigInfo("vrCameraMoveLimit", "false", false, new string[] { "最短制限解除" }),
         };
 
+        // 选择女仆
         public string[] vymSelectFrontMaid = { "正面のメイド" };
 
+        // 按名字选择主女仆
         public VymVoiceInfo[] vymSelectMaidName = { };
 
         public string[] vymPrevMaid = { "前のメイド" };
@@ -139,6 +170,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
         public string[] vymLeftMaid = { "左のメイド" };
         public string[] vymRightMaid = { "右のメイド" };
 
+        // 女仆链接/同步
         public VymVoiceInfo[] vymMaidLink =
         {
             new VymVoiceInfo("all", new string[] { "全リンク" }),
@@ -148,6 +180,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymVoiceInfo("sync", new string[] { "モーション同期", "同期する" }),
         };
 
+        // VR 相机移动
         public VymMoveInfo[] vymCamMove =
         {
             new VymMoveInfo(new Vector3(+1f, 0f, 0f), true, new string[] { "右に移動" }),
@@ -164,15 +197,19 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymMoveInfo(new Vector3(0f, 0f, -0.05f), false, new string[] { "5センチ後ろ" }),
         };
 
+        // 相机距离
         public VymVoiceInfo[] vymCamDistance =
         {
             new VymVoiceInfo("-25%", new string[] { "近づく" }),
             new VymVoiceInfo("+25%", new string[] { "離れる" }),
         };
 
+        // 相机旋转
         public string[] vymCamFront = { "メイド正面" };
         public string[] vymCamBack = { "メイド背面", "メイドの後ろ" };
 
+        // 相机对准部位正面
+        // 第 1 参数：相机到部位的距离；第 2 参数：带符号的目标部位，绝对值 1=脸 2=胸 3=腰，负号表示背面
         public VymVoiceInfo[] vymCamTarget =
         {
             new VymVoiceInfo("0.3", "1", new string[] { "顔の前" }),
@@ -183,34 +220,40 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymVoiceInfo("0.3", "-3", new string[] { "腰の後ろ", "尻の前" }),
         };
 
+        // 移动到男方头部
+        // 第 1 参数：-1=当前显示的第一个男，0=主人，1～=路人男；第 2 参数：-1=不变，0=男方脸的朝向，1=脸，2=胸，3=股间
         public VymVoiceInfo[] vymCamManHead =
         {
-            new VymVoiceInfo("-1", "1", new string[] { "男に移動", "男の位置" }),
-            new VymVoiceInfo("-1", "0", new string[] { "男視点" }),
+            new VymVoiceInfo("-1", "1", new string[] { "男に移動", "男の位置" }), // 从男方头部位置朝向女仆的脸
+            new VymVoiceInfo("-1", "0", new string[] { "男視点" }), // 男方脸的方向，不进入第一人称模式
             new VymVoiceInfo("0", "0", new string[] { "ご主人様視点" }),
         };
 
+        // 视角切换：第一人称
         public VymVoiceInfo[] vymFps =
         {
             new VymVoiceInfo("0", new string[] { "一人称解除", "一人称終了", "FPS解除", "FPS終了" }),
             new VymVoiceInfo("1", new string[] { "一人称開始", "FPS開始" }),
         };
 
+        // 视角切换：固定女仆
         public VymVoiceInfo[] vymFollow =
         {
             new VymVoiceInfo("0", new string[] { "メイド固定解除", "固定解除" }),
             new VymVoiceInfo("1", new string[] { "メイド固定" }),
         };
 
+        // 视角切换：注视点
         public VymVoiceInfo[] vymLookPoint =
         {
             new VymVoiceInfo("0", new string[] { "胸に固定" }),
             new VymVoiceInfo("1", new string[] { "顔に固定" }),
             new VymVoiceInfo("2", new string[] { "腰に固定" }),
-            new VymVoiceInfo("10", new string[] { "アングル固定" }),
+            new VymVoiceInfo("10", new string[] { "アングル固定" }), // 10 只开角度固定，11 同时开女仆固定
             new VymVoiceInfo("-10", new string[] { "アングル解除" }),
         };
 
+        // 地面判定：高度以 "+"/"-" 开头时按相对值修改
         public VymVoiceInfo[] vymBoneHitHeight =
         {
             new VymVoiceInfo("-1", new string[] { "地面下げる" }),
@@ -218,12 +261,14 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymVoiceInfo("0", new string[] { "地面ゼロ" }),
         };
 
+        // 碰撞体：value 为槽位列表（多个用逗号分隔，头发以外也可指定），value2 为 "true"/"false" 开关
         public VymVoiceInfo[] vymCollider =
         {
             new VymVoiceInfo("hairR,hairT", "true", new string[] { "コライダー有効" }),
             new VymVoiceInfo("hairR,hairT", "false", new string[] { "コライダー無効" }),
         };
 
+        // 兴奋值：以 "+"/"-" 开头时按相对值修改
         public VymVoiceInfo[] vymExcite =
         {
             new VymVoiceInfo("-100", new string[] { "興奮下げる" }),
@@ -231,24 +276,28 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymVoiceInfo("0", new string[] { "興奮なし" }),
         };
 
+        // 男方显示/隐藏：负数表示隐藏；男方用位指定（1=主人 2=男1 4=男2 8=男3 16=男4 32=男5）
         public VymVoiceInfo[] vymManVisible =
         {
             new VymVoiceInfo("1", new string[] { "ご主人様表示" }),
             new VymVoiceInfo("-1", new string[] { "ご主人様非表示" }),
             new VymVoiceInfo("2", new string[] { "モブ表示" }),
-            new VymVoiceInfo("-255", new string[] { "男非表示" }),
-            new VymVoiceInfo("-254", new string[] { "モブ非表示" }),
+            new VymVoiceInfo("-255", new string[] { "男非表示" }), // 0b11111111
+            new VymVoiceInfo("-254", new string[] { "モブ非表示" }), // 0b11111110
         };
 
+        // 射精：男方用位指定（1=主人 2=男1 4=男2 8=男3 16=男4 32=男5）
+        // 强制射精（仅与女仆链接时有效）；射精锁定（数值前加 "+" 锁定，"-" 解除）
         public VymVoiceInfo[] vymSyasei =
         {
             new VymVoiceInfo("1", new string[] { "射精する" }),
             new VymVoiceInfo("2", new string[] { "モブ射精" }),
-            new VymVoiceInfo("255", new string[] { "全員射精" }),
+            new VymVoiceInfo("255", new string[] { "全員射精" }), // 0b11111111
             new VymVoiceInfo("+255", new string[] { "射精ロック" }),
             new VymVoiceInfo("-255", new string[] { "射精ロック解除" }),
         };
 
+        // 擦拭
         public VymVoiceInfo[] vymFukitori =
         {
             new VymVoiceInfo("0", new string[] { "拭き取り" }),
@@ -256,20 +305,23 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymVoiceInfo("2", new string[] { "体拭き取り", "体を拭く" }),
         };
 
+        // 排尿
         public VymVoiceInfo[] vymStartNyo =
         {
             new VymVoiceInfo("0", new string[] { "おしっこして", "おしっこかけて", "漏らして" }),
             new VymVoiceInfo("1", new string[] { "全員おしっこ" }),
-            new VymVoiceInfo("2", new string[] { "同時におしっこ" }),
+            new VymVoiceInfo("2", new string[] { "同時におしっこ" }), // UNZIP 的主女仆和副女仆
         };
 
+        // 潮吹
         public VymVoiceInfo[] vymStartSio =
         {
             new VymVoiceInfo("0", new string[] { "潮吹き", "潮吹いて" }),
             new VymVoiceInfo("1", new string[] { "全員潮吹き" }),
-            new VymVoiceInfo("2", new string[] { "同時に潮吹き" }),
+            new VymVoiceInfo("2", new string[] { "同時に潮吹き" }), // UNZIP 的主女仆和副女仆
         };
 
+        // 振动棒强弱
         public VymVoiceInfo[] vymVibe =
         {
             new VymVoiceInfo("0", new string[] { "バイブOFF", "バイブ停止", "停止", "バイブ抜く" }),
@@ -277,14 +329,16 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymVoiceInfo("2", new string[] { "バイブ強", "バイブ強く" }),
         };
 
+        // 振动棒自动
         public VymVoiceInfo[] vymVibeAuto =
         {
-            new VymVoiceInfo("+1", new string[] { "バイブオート" }),
+            new VymVoiceInfo("+1", new string[] { "バイブオート" }), // 顺序切换
             new VymVoiceInfo("1", new string[] { "バイブじっくり" }),
             new VymVoiceInfo("2", new string[] { "バイブ激しく" }),
             new VymVoiceInfo("3", new string[] { "バイブほどほど" }),
         };
 
+        // Kupa 开度与关键词：开度以 "+"/"-" 开头时按相对值修改
         public VymVoiceInfo[] vymKupa =
         {
             new VymVoiceInfo("0", new string[] { "あそこ閉じる", "おまんこ閉じる" }),
@@ -309,6 +363,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymVoiceInfo("-30", new string[] { "クリ小さく", "クリ縮小" }),
         };
 
+        // 播放 UNZIP 动作：名称与 MotionAdjuxt.xml 中的动作相同（不需要 .anm），优先使用无 DLC 也能用的
         public VymVoiceInfo[] vymUnzip =
         {
             new VymVoiceInfo("om_aibu_hibu_1_f", new string[] { "愛撫" }),
@@ -344,6 +399,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymVoiceInfo("ran3p_2ana_1_f", new string[] { "乱交にけつ", "乱交にあな" }),
         };
 
+        // UNZIP 派生动作切换：逗号分隔可指定多个，必须带下划线 "_"；夜伽中会优先走那边，注意
         public VymVoiceInfo[] vymUnzipDerive =
         {
             new VymVoiceInfo(null, new string[] { "基本体位" }),
@@ -363,21 +419,24 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymVoiceInfo("_tekoki", new string[] { "手こきに変更", "手こきして" }),
         };
 
+        // 播放 UNZIP 随机动作：EditMotionSet 目录下的 xml 文件名（不需要 .xml）
         public VymVoiceInfo[] vymUnzipRandom =
         {
             new VymVoiceInfo("ems_オナニーセット", new string[] { "オナニーセット" }),
             new VymVoiceInfo("ems_正常位セット", new string[] { "正常位セット" }),
         };
 
+        // 切换到前/后一个动作；随机动作集播放中则切换动作、分类、动作集
         public VymVoiceInfo[] vymUnzipChange =
         {
             new VymVoiceInfo("-1", new string[] { "前のモーション", "前の体位" }),
-            new VymVoiceInfo("1", new string[] { "次のモーション", "次の体位", "体位変更" }),
-            new VymVoiceInfo("2", new string[] { "カテゴリ変更" }),
-            new VymVoiceInfo("-3", new string[] { "前のモーションセット" }),
-            new VymVoiceInfo("3", new string[] { "次のモーションセット", "モーションセット変更" }),
+            new VymVoiceInfo("1", new string[] { "次のモーション", "次の体位", "体位変更" }), // 随机动作切换
+            new VymVoiceInfo("2", new string[] { "カテゴリ変更" }), // 随机分类切换
+            new VymVoiceInfo("-3", new string[] { "前のモーションセット" }), // 随机动作集切换
+            new VymVoiceInfo("3", new string[] { "次のモーションセット", "モーションセット変更" }), // 随机动作集切换
         };
 
+        // 拔出：true 表示强制外射
         public VymVoiceInfo[] vymRemoveMotion =
         {
             new VymVoiceInfo("false", new string[] { "抜く", "ちんこ抜く", "待機" }),
@@ -387,12 +446,14 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
         public string[] vymInsertMotion = { "入れる", "ちんこ入れる", "挿入", "再挿入" };
         public string[] vymSumataMotion = { "素股", "素股して" };
 
+        // 使用后面
         public VymVoiceInfo[] vymAnalMode =
         {
             new VymVoiceInfo("false", new string[] { "前を使う", "前に入れる" }),
             new VymVoiceInfo("true", new string[] { "後ろを使う", "後ろに入れる" }),
         };
 
+        // 语音集设置：EditVoiseSet 目录下的 xml 文件名（不需要 .xml）
         public VymVoiceInfo[] vymVoiceSet =
         {
             new VymVoiceInfo(null, new string[] { "ボイスセット解除" }),
@@ -411,6 +472,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymVoiceInfo("evs_挿入事後(中出し)", new string[] { "事後中出しボイス", "中出しボイス" }),
         };
 
+        // 接吻语音集设置：EditVoiseSet 目录下的 xml 文件名（不需要 .xml）
         public VymVoiceInfo[] vymKissVoiceSet =
         {
             new VymVoiceInfo(null, new string[] { "キスボイス解除" }),
@@ -423,8 +485,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymVoiceInfo("evs_キス(嫌悪)_客", new string[] { "キスボイス嫌悪客" }),
         };
 
+        // 表情、动作、语音集切换合并设置
         public VymFaceMotionInfo[] vymFaceMotion =
         {
+            // 表情修改：表情 + 表情混合；颊和泪若包含在混合串中则不改，混合串不含"よだれ"时会被清除
             new VymFaceMotionInfo(new string[] { "普通の顔" }).addFace("通常", "頬０涙０"),
             new VymFaceMotionInfo(new string[] { "微笑み", "微笑んで" }).addFace("微笑み", "頬０涙０"),
             new VymFaceMotionInfo(new string[] { "優しさ", "優しい顔" }).addFace("優しさ", "頬０涙０"),
@@ -453,6 +517,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymFaceMotionInfo(new string[] { "よだれ" }).addFace(null, "よだれ"),
             new VymFaceMotionInfo(new string[] { "よだれ拭く", "よだれ無し" }).addFace(null, ""),
 
+            // 表情细节设置：与表情同时设置时此项优先
+            // 表情混合用的标签名和值用「:」分隔指定（fb 表情也按 eyeclose eyeclose2 这样指定）
             new VymFaceMotionInfo(new string[] { "普通の目", "目戻して" }).addFaceTag(new string[]
                 { "eyeclose:0", "eyeclose2:0", "eyeclose3:0", "eyeclose6:0", "eyebig:0", "hitomis:0", "hitomih:0" }),
             new VymFaceMotionInfo(new string[] { "目を開けて" }).addFaceTag(new string[]
@@ -501,6 +567,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymFaceMotionInfo(new string[] { "舌戻して" }).addFaceTag(new string[]
                 { "tangopen:0", "tangout:0", "tangup:0" }),
 
+            // 动作修改（不需要 .anm）
             new VymFaceMotionInfo(new string[] { "基本立ち" }).addMotion(new string[] { "maid_stand01" }, true),
             new VymFaceMotionInfo(new string[] { "ぽよんぽよん" }).addMotion(new string[] { "edit_pose21_mune_tate_f_once_" }, true),
             new VymFaceMotionInfo(new string[] { "ぷるんぷるん" }).addMotion(new string[] { "edit_pose21_mune_yoko_f_once_" }, true),
@@ -510,12 +577,13 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             new VymFaceMotionInfo(new string[] { "ピロートークキス" }).addMotion(new string[] { "pillow_talk_dakituki_kiss_f" }, true),
             new VymFaceMotionInfo(new string[] { "気絶" }).addMotion(new string[] { "hanyou_kizetu_f" }, true),
             new VymFaceMotionInfo(new string[] { "犬ポーズ" }).addMotion(new string[] { "inu_pose_f" }, true),
-            new VymFaceMotionInfo(new string[] { "もみもみ" }).addMotion(new string[] { "momi_momi_f" }, true),
+            new VymFaceMotionInfo(new string[] { "もみもみ" }).addMotion(new string[] { "momi_momi_f" }, true), // 胸部物理固定
             new VymFaceMotionInfo(new string[] { "くるっと回る" }).addMotion(new string[] { "turn01" }, true),
             new VymFaceMotionInfo(new string[] { "体を隠す" }).addMotion(new string[] { "sys_munehide" }, true)
                 .addFace("恥ずかしい", "頬０涙０"),
             new VymFaceMotionInfo(new string[] { "お辞儀する" }).addMotion(new string[] { "kaiwa_tati_ozigi_n_f_once_" }, true),
             new VymFaceMotionInfo(new string[] { "バイバイ" }).addMotion(new string[] { "kaiwa_tati_teofuru_taiki_f" }, true),
+            // 连续播放：待机动作循环
             new VymFaceMotionInfo(new string[] { "お辞儀" }).addMotion(
                 new string[] { "kaiwa_tati_ozigi_n_f_ONCE_", "kaiwa_tati_taiki_f" }, true),
             new VymFaceMotionInfo(new string[] { "敬礼" }).addMotion(
@@ -535,6 +603,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
                     "kaiwa_sofa_1_f"
                 }, true),
 
+            // 放尿姿势：待机动作循环
             new VymFaceMotionInfo(new string[] { "露出放尿", "おしっこポーズ" })
                 .addMotion(new string[] { "rosyutu_hounyou_f_once_", "rosyutu_hounyou_taiki_f" }, true)
                 .addFace("恥ずかしい", "頬０涙０"),
@@ -544,9 +613,14 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
                 .addMotion(new string[] { "hentai_pose_hounyou_f_once_", "hentai_pose_03_f" }, true)
                 .addFace("恥ずかしい", "頬０涙０"),
 
+            // loop 为 false，停止后下一个动作不做 CrossFade
             new VymFaceMotionInfo(new string[] { "前に歩く" }).addMotion(new string[] { "aruki_1_idou_f_once_" }, false),
+
+            // 自定义姿势（示例）
+            // new VymFaceMotionInfo(new string[] { "マイポーズテスト" }).addMotion(new string[] { "マイポーズ名" }, true),
         };
 
+        // 反序列化后把缺失（XML 里没有）的数组补成空数组，避免后续遍历时遇到 null
         public void Normalize()
         {
             if (vymConfig == null) vymConfig = new VymConfigInfo[0];
@@ -593,6 +667,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
         }
     }
 
+    /// <summary>
+    /// 带参数的语音组描述符：把 VymConfigData 里的某个 VymVoiceInfo[] 字段（Key 即字段名）
+    /// 用 Getter/Setter 包起来，便于统一遍历、读取和写回。
+    /// </summary>
     public sealed class VymVoiceArrayDescriptor
     {
         public string Key { get; private set; }
@@ -610,6 +688,9 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
         }
     }
 
+    /// <summary>
+    /// 纯触发词组描述符：与 VymVoiceArrayDescriptor 相同，但数组元素只是 string（没有 value/value2 参数）。
+    /// </summary>
     public sealed class VymSimpleArrayDescriptor
     {
         public string Key { get; private set; }
@@ -627,11 +708,18 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
         }
     }
 
+    /// <summary>
+    /// 注册所有语音组：VoiceGroups = 带参数的 VymVoiceInfo[] 组，SimpleGroups = 纯 string[] 组；
+    /// 并按 Key 建立大小写不敏感的查找表，供命令注册和配置读写使用。
+    /// </summary>
     public static class VymConfigRegistry
     {
+        // 带参数的语音组：每个元素含 value/value2/voice
         public static readonly List<VymVoiceArrayDescriptor> VoiceGroups;
+        // 纯触发词组：每个元素只有触发词
         public static readonly List<VymSimpleArrayDescriptor> SimpleGroups;
 
+        // Key -> 描述符 的查找表（忽略大小写）
         private static readonly Dictionary<string, VymVoiceArrayDescriptor> VoiceGroupMap;
         private static readonly Dictionary<string, VymSimpleArrayDescriptor> SimpleGroupMap;
 
@@ -696,6 +784,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             }
         }
 
+        // 按字段名（如 "vymCamTarget"）查找带参数的语音组，忽略大小写和首尾空白
         public static bool TryGetVoiceGroup(string key, out VymVoiceArrayDescriptor descriptor)
         {
             descriptor = null;
@@ -703,6 +792,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             return VoiceGroupMap.TryGetValue(key.Trim(), out descriptor);
         }
 
+        // 按字段名（如 "vymCamFront"）查找纯触发词组，忽略大小写和首尾空白
         public static bool TryGetSimpleGroup(string key, out VymSimpleArrayDescriptor descriptor)
         {
             descriptor = null;

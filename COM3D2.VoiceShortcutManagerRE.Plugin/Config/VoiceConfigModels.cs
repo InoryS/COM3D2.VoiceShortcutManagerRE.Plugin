@@ -543,11 +543,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
 
         private void InitDefaultYotogiAliases()
         {
-            //夜伽コマンド
-            //汎用コマンドより優先するもの
+            // 夜伽命令（优先于通用命令）
             AddYotogi("動いてもらう", new string[] { "動いて" });
 
-            //複数スキル
+            // 多技能
             AddYotogi("責める", new string[] { "奉仕して", "洗って", "こすって" }, "マットプレイ");
             AddYotogi("責める", new string[] { "すまたして", "あそこでこすって", "こすりつけて" }, "素股");
             AddYotogi("責める", new string[] { "舐める", "舐めるよ", "舐めて", "しゃぶって" }, "シックスナイン");
@@ -589,7 +588,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             AddYotogi("オホらせる", new string[] { "おほって" });
             AddYotogi("ラブバイブで発情させる", new string[] { "発情させる", "発情して", "アヘって", "バイブで発情して" });
             AddYotogi("覚醒させる", new string[] { "覚醒して", "覚醒してください" });
-            //開始・停止
+            // 开始/停止
             AddYotogi("責めさせる", new string[] { "責めて", "責めるよ", "入れる", "入れるよ", "入れて" });
             AddYotogi("責めさせる_A", new string[] { "責めさせる", "責めて" });
             AddYotogi("責めさせる_B", new string[] { "責めさせる", "責めて" });
@@ -815,7 +814,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             AddYotogi("精液の感想を言わせる", new string[] { "精液おいしい？" });
             AddYotogi("精液を飲み込ませる", new string[] { "精液飲んで", "ごっくんして" });
             AddYotogi("精液飲み", new string[] { "精液飲んで", "ごっくんして" });
-            //その他コマンド
+            // 其他命令
             AddYotogi("『……話してほしいな』", new string[] { "", "話してほしいな" });
             AddYotogi("『アナルセックスの感想を聞かせて』", new string[] { "感想を聞かせて", "感想は？", "どうだった？" });
             AddYotogi("『オナホ扱いされる気分はどうか？』", new string[] { "気分はどう？", "オナホの気分は？" });
@@ -1267,7 +1266,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Config
             AddYotogi("ドＭの背中を一本ムチで叩く", new string[] { "どえむの背中を叩く", "背中を叩く" });
             AddYotogi("ドＭの秘部に高温ロウを垂らす", new string[] { "どえむのあそこに垂らす", "あそこに垂らす" });
             AddYotogi("ドＭの秘部を一本ムチで叩く", new string[] { "どえむのあそこを叩く", "あそこを叩く" });
-            //スワッピング
+            // 交换
             AddYotogi("はるのに外出し", new string[] { "", "そと出しする", "外に出す", "はるのにぶっかける" });
             AddYotogi("はるのに顔射", new string[] { "顔射する", "顔にかける", "はるのにぶっかける" });
             AddYotogi("はるのに中出し", new string[] { "中出しする", "中に出す", "はるのに出す" });
