@@ -29,18 +29,32 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Core
 
         private KeywordRecognizer _recognizer;
         private bool _systemEventsHooked;
+        private bool _supportedProbed;
         private bool _disposed;
 
         public event Action<string, ConfidenceLevel> PhraseRecognized;
         public event Action StateChanged;
 
+        /// <summary>
+        /// Queries PhraseRecognitionSystem lazily. Never call this during plugin Awake/Start:
+        /// touching UnityEngine.Windows.Speech before the game main loop exists can crash
+        /// Unity 5.6 on modern Windows (WinRT/SAPI speech initialization).
+        /// </summary>
         public bool IsSupported
         {
             get
             {
+                if (_supportedProbed) return true;
+
                 try
                 {
-                    return PhraseRecognitionSystem.isSupported;
+                    bool supported = PhraseRecognitionSystem.isSupported;
+                    if (supported)
+                    {
+                        _supportedProbed = true;
+                        HookSystemEvents();
+                    }
+                    return supported;
                 }
                 catch
                 {
@@ -105,8 +119,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Core
             CurrentConfidence = ConfidenceLevel.Medium;
             LastRecognizedConfidence = ConfidenceLevel.Rejected;
             LastRecognizedTime = DateTime.MinValue;
-
-            HookSystemEvents();
         }
 
         public bool Start(string[] phrases, ConfidenceLevel minConfidence)
@@ -309,7 +321,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Core
             if (_systemEventsHooked) return;
             try
             {
-                if (!PhraseRecognitionSystem.isSupported) return;
                 PhraseRecognitionSystem.OnError += OnSystemError;
                 PhraseRecognitionSystem.OnStatusChanged += OnSystemStatusChanged;
                 _systemEventsHooked = true;

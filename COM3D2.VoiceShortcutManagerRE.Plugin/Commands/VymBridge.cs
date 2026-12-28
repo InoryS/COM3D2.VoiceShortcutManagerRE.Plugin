@@ -40,7 +40,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Commands
             _logger = logger;
             _settings = settings;
             Version = string.Empty;
-            TryDiscover();
+            // Discovery is deferred: VYM is a UnityInjector plugin that is not instantiated
+            // while BepInEx plugins are still loading, so calling its API here only throws.
         }
 
         /// <summary>
@@ -83,6 +84,30 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Commands
                 {
                     LogWarning("Found VibeYourMaid API type, but vymGetVersion() is missing; ignoring.");
                     return false;
+                }
+
+                // API is a static wrapper around the VYM plugin instance. Before VYM's own
+                // plugin object exists, every API call throws NullReferenceException; report
+                // "not available yet" so callers retry after the scene/VYM has loaded.
+                FieldInfo instanceField = found.GetField(
+                    "instance",
+                    BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+                if (instanceField != null)
+                {
+                    object instance = null;
+                    try
+                    {
+                        instance = instanceField.GetValue(null);
+                    }
+                    catch
+                    {
+                        instance = null;
+                    }
+
+                    if (instance == null)
+                    {
+                        return false;
+                    }
                 }
 
                 _vymType = found;

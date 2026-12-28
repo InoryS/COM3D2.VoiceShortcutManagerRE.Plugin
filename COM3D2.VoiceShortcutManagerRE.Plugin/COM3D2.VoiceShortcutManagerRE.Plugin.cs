@@ -21,7 +21,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
     {
         public const string PluginGuid = "COM3D2.VoiceShortcutManagerRE.Plugin";
         public const string PluginName = "COM3D2.VoiceShortcutManagerRE.Plugin";
-        public const string PluginVersion = "1.0.0";
+        public const string PluginVersion = "1.0.1";
 
         private const float RebuildDebounceSeconds = 0.15f;
         private const float ContextWatcherIntervalSeconds = 1.0f;
@@ -47,6 +47,13 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
         private bool _micDesiredActive;
         private bool _gearMenuInitialized;
 
+        // UnityEngine.Windows.Speech must not be touched until the game main loop is running:
+        // querying PhraseRecognitionSystem during BepInEx plugin loading crashes Unity 5.6
+        // on modern Windows (WinRT/SAPI speech init fails outside the game loop).
+        private bool _sceneReady;
+        private bool _speechSystemTicked;
+        private volatile bool _speechStateDirty;
+
         // Debounced / coalesced rebuild state
         private bool _rebuildPending;
         private bool _rebuildNeedsGearRefresh;
@@ -59,6 +66,18 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
         private bool _lastWatchedYotogiPlaying;
 
         private void Awake()
+        {
+            try
+            {
+                InitializePlugin();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError("Plugin initialization failed: " + ex);
+            }
+        }
+
+        private void InitializePlugin()
         {
             Log = Logger;
 
@@ -138,11 +157,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
 
         private void Start()
         {
-            if (_vymBridge != null && !_vymBridge.IsAvailable)
-            {
-                _vymBridge.TryDiscover();
-            }
-
+            // VYM discovery is deferred to OnSceneLoaded()/Update(): the UnityInjector plugin
+            // is not instantiated yet while BepInEx plugins are loading.
             if (_shapeKeyManager != null)
             {
                 _shapeKeyManager.BootstrapExistingMorphs();
@@ -157,6 +173,21 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
             if (_shapeKeyManager != null)
             {
                 _shapeKeyManager.TickUpdate(Time.deltaTime);
+            }
+
+            // First main-loop tick after a scene has loaded: the game window/CoreWindow now
+            // exists, so it is safe to touch UnityEngine.Windows.Speech.
+            if (_sceneReady && !_speechSystemTicked)
+            {
+                _speechSystemTicked = true;
+                ApplySpeechRecognizerState();
+                SyncGearMenuStates();
+            }
+
+            if (_speechStateDirty)
+            {
+                _speechStateDirty = false;
+                SyncGearMenuStates();
             }
 
             HandleHotkeys();
@@ -177,6 +208,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
             {
                 _nextContextCheckAt = now + ContextWatcherIntervalSeconds;
                 CheckLiveContextChanges();
+                TryRetryVymDiscovery();
             }
         }
 
@@ -410,6 +442,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            _sceneReady = true;
+
             if (_vymBridge != null && !_vymBridge.IsAvailable)
             {
                 _vymBridge.TryDiscover();
@@ -497,7 +531,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
                     _gearMenuController.RebuildAll(
                         _sceneContext,
                         IsMicEffectivelyActive(),
-                        _speechEngine != null && _speechEngine.IsSupported,
+                        _speechSystemTicked && _speechEngine != null && _speechEngine.IsSupported,
                         _speechEngine != null ? _speechEngine.ActivePhraseCount : 0,
                         _numpadUI != null && _numpadUI.IsVisible,
                         BuildCurrentYotogiTooltip());
@@ -565,7 +599,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
 
         private void OnSpeechStateChanged()
         {
-            SyncGearMenuStates();
+            // May be raised from a WinRT speech thread; defer Unity API calls to Update().
+            _speechStateDirty = true;
         }
 
         private void OnNumpadVisibilityChanged(bool isVisible)
@@ -641,6 +676,11 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
 
         private void ApplySpeechRecognizerState()
         {
+            if (!_speechSystemTicked)
+            {
+                return;
+            }
+
             if (_speechEngine == null || _settings == null || _registry == null)
             {
                 return;
@@ -683,6 +723,19 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
                 _lastWatchedMaidCount = maidCount;
                 _lastWatchedManCount = manCount;
                 _lastWatchedYotogiPlaying = yotogiPlaying;
+                ScheduleRebuild(RebuildDebounceSeconds, false);
+            }
+        }
+
+        private void TryRetryVymDiscovery()
+        {
+            if (_vymBridge == null || _vymBridge.IsAvailable || !_sceneReady)
+            {
+                return;
+            }
+
+            if (_vymBridge.TryDiscover())
+            {
                 ScheduleRebuild(RebuildDebounceSeconds, false);
             }
         }
@@ -743,6 +796,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
             if (_speechEngine == null) return false;
             if (_speechEngine.IsRunning) return true;
             return _micDesiredActive &&
+                _speechSystemTicked &&
                 _settings != null &&
                 _settings.MicEnabled.Value &&
                 _speechEngine.IsSupported &&
@@ -770,7 +824,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
 
             _gearMenuController.UpdateMicState(
                 IsMicEffectivelyActive(),
-                _speechEngine != null && _speechEngine.IsSupported,
+                _speechSystemTicked && _speechEngine != null && _speechEngine.IsSupported,
                 _speechEngine != null ? _speechEngine.ActivePhraseCount : 0,
                 BuildCurrentYotogiTooltip());
 
@@ -800,7 +854,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
 
         private void ToggleMic()
         {
-            if (_speechEngine == null || _settings == null)
+            if (_speechEngine == null || _settings == null || !_speechSystemTicked)
             {
                 return;
             }
