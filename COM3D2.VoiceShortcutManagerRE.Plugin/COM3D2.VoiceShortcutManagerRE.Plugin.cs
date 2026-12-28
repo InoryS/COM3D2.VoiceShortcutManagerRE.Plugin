@@ -21,7 +21,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin
     {
         public const string PluginGuid = "COM3D2.VoiceShortcutManagerRE.Plugin";
         public const string PluginName = "COM3D2.VoiceShortcutManagerRE.Plugin";
-        public const string PluginVersion = "1.0.4";
+        public const string PluginVersion = "1.0.5";
 
         private const float RebuildDebounceSeconds = 0.15f;
         private const float ContextWatcherIntervalSeconds = 1.0f;

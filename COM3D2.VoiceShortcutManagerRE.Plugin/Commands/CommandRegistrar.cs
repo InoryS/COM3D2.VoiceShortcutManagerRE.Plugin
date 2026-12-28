@@ -803,7 +803,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Commands
                         Id = "shapekey:anim:start:" + i,
                         Category = VoiceCommandCategory.ShapeKeys,
                         DisplayName = "[Anim Start] " + captured.shapeKey,
-                        Description = "Start ping-pong ShapeKey animation (" + rangeDesc + ")",
+                        Description = "Start ShapeKey animation (" + rangeDesc + ")",
                         TargetSummary = targetSummary,
                         Phrases = ToPhraseList(captured.startVoice),
                         IsAvailableInCurrentScene = hasMaid,

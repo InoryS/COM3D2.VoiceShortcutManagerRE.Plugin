@@ -23,7 +23,7 @@ Control Yotogi commands, clothing/accessory slots, props, persistent ShapeKeys &
    - **Create & Manage Commands In-Game (Instant Hot-Reload)**: Add, **edit**, or delete voice commands directly in the UI—click the **Edit** button on any command card to pre-fill the form and update it in place. All changes are persisted to XML and hot-reloaded into Windows speech recognition:
      - **Shortcuts**: Bind voice phrases & GearMenu entries to keyboard shortcuts.
      - **ShapeKeys**: Browse live ShapeKeys on active maids with real-time value preview before saving.
-     - **ShapeKey Animations**: Configure `min` / `max` / `speed`, stop behavior (`HoldCurrent`, `ResetToZero`, `ReleaseToGame`) and animation mode (`PingPong`, `Increase`, `Decrease`, `Random`).
+     - **ShapeKey Animations**: Configure `min` / `max` / `speed`, stop behavior (`HoldCurrent`, `ResetToZero`, `ReleaseToGame`) and animation mode (`PingPong`, `Increase`, `Decrease`, `Random`, `SlowFastSlow`, `FastSlowFast`, `EaseOut`, `EaseIn`, `Spring`). Curve modes progress one-way by `speed` and mirror each easing curve on the return leg.
      - **Props (`.menu`)**: Pick directly from currently equipped maid items/accessories.
      - **Yotogi Aliases**: Pick directly from live Yotogi commands in the current scene.
      - **Built-in Action Phrases**: Append or remove trigger phrases for built-in clothing, accessory, face, and system actions.
@@ -232,7 +232,7 @@ Original README license excerpt:
    - **界面内新建/管理指令并即时热重载**：无需手改 XML，直接在游戏内新增、**编辑**或删除语音指令；点击任意指令卡片上的**编辑**按钮即可在表单中回填并原位修改，保存后自动重载 Windows 语音识别词库：
      - **快捷键（Shortcuts）**：绑定语音短语、齿轮菜单按钮与组合键。
      - **ShapeKey**：实时浏览当前女仆身上已加载的 ShapeKey，支持滑块实时预览效果后再保存。
-     - **ShapeKey 动画**：配置 `min` / `max` / `speed`、停止行为（保持当前值 / 归零 / 交还游戏）以及动画模式（往复 `PingPong` / 递增 `Increase` / 递减 `Decrease` / 随机 `Random`）。
+     - **ShapeKey 动画**：配置 `min` / `max` / `speed`、停止行为（保持当前值 / 归零 / 交还游戏）以及动画模式（往复 `PingPong` / 递增 `Increase` / 递减 `Decrease` / 随机 `Random`，外加缓动曲线与弹簧：两头慢中间快 `SlowFastSlow` / 两头快中间慢 `FastSlowFast` / 缓出曲线 `EaseOut` / 缓入曲线 `EaseIn` / 弹簧阻尼 `Spring`；曲线类模式按 `speed` 推进单程进度，去程与回程各自完整播放同一条缓动曲线）。
      - **道具（Props / `.menu`）**：可直接从当前女仆已穿戴的服装/配饰中选取。
      - **夜伽别名（Yotogi Aliases）**：可直接从当前场景实时的夜伽指令列表中选取。
      - **内置动作短语**：为内置穿脱、表情与系统指令追加或删除自定义触发词。

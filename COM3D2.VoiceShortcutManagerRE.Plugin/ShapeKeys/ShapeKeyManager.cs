@@ -11,7 +11,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
     /// ShapeKey override & animation manager modeled after COM3D2.ShapekeyMaster:
     /// values are applied inside the FixBlendValues / FixBlendValues_Face Harmony prefix by
     /// looking up morph.hash directly, with no pre-bound binding tables. Animation modes
-    /// (PingPong / Increase / Decrease / Random) follow COM3D2.ShapeAnimator.Plugin.
+    /// (PingPong / Increase / Decrease / Random / SlowFastSlow / FastSlowFast / EaseOut / EaseIn / Spring)
+    /// follow COM3D2.ShapeAnimator.Plugin.
     /// </summary>
     public sealed class ShapeKeyManager : IDisposable
     {
@@ -428,6 +429,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             ov.TargetScope = scope;
             ov.TargetMaidGuid = normalizedGuid;
             ov.RandomCountdown = 0f;
+            // Reset one-way phase when switching into (or restarting) an easing-curve / spring mode
+            // so the previous animation's progress never leaks into the new curve.
+            if (IsCurveAnimMode(animMode))
+                ov.Phase = 0f;
             ov.LastAppliedFaceValue = float.NaN;
             ov.LastAppliedBodyValue = float.NaN;
 
@@ -1144,6 +1149,15 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             return ShapeKeyRegistry.CollectAllLoadedMaids();
         }
 
+        private static bool IsCurveAnimMode(ShapeKeyAnimMode mode)
+        {
+            return mode == ShapeKeyAnimMode.SlowFastSlow ||
+                   mode == ShapeKeyAnimMode.FastSlowFast ||
+                   mode == ShapeKeyAnimMode.EaseOut ||
+                   mode == ShapeKeyAnimMode.EaseIn ||
+                   mode == ShapeKeyAnimMode.Spring;
+        }
+
         private static void AdvanceAnimation(ShapeKeyOverride ov, float dt)
         {
             float min = ov.MinValue;
@@ -1194,6 +1208,14 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                     return;
                 }
 
+                case ShapeKeyAnimMode.SlowFastSlow:
+                case ShapeKeyAnimMode.FastSlowFast:
+                case ShapeKeyAnimMode.EaseOut:
+                case ShapeKeyAnimMode.EaseIn:
+                case ShapeKeyAnimMode.Spring:
+                    ov.CurrentValue = ComputeCurve(ov, min, max, span, step);
+                    return;
+
                 case ShapeKeyAnimMode.PingPong:
                 default:
                     break;
@@ -1238,6 +1260,97 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             }
 
             ov.CurrentValue = Mathf.Clamp(nextPingPong, min, max);
+        }
+
+        /// <summary>
+        ///     Easing-curve and damped-spring ping-pong playback (ported from ShapeAnimator's AnimatorEngine).
+        ///     Phase is the one-way normalized progress [0, 1]; the outbound and return legs each play the
+        ///     same easing curve in full, flipping direction once the end point is reached. Speed is the
+        ///     one-way progress advance per second (same scale as PingPong's units-per-second).
+        /// </summary>
+        private static float ComputeCurve(ShapeKeyOverride ov, float min, float max, float span, float step)
+        {
+            // step == Speed * dt, and each leg of the curve takes 1 / Speed seconds,
+            // so phase advances by Speed * dt per tick (capped at 1 per leg, like Repeat).
+            float advance = step;
+            bool ascending = ov.Increasing;
+            float phase = ov.Phase;
+
+            if (advance > 0f)
+            {
+                phase += advance;
+                int guard = 0;
+                while (phase > 1f && guard++ < 8)
+                {
+                    phase -= 1f;
+                    ascending = !ascending;
+                }
+
+                ov.Phase = Mathf.Clamp01(phase);
+                ov.Increasing = ascending;
+            }
+
+            // Outbound: min + span * curve(t); return leg mirrors it as max - span * curve(t),
+            // so both legs keep the curve's own easing shape instead of its inverse function.
+            float shaped = EvaluateCurve(ov.AnimMode, ov.Phase);
+            float value = ascending ? min + span * shaped : max - span * shaped;
+            return Mathf.Clamp(value, min, max);
+        }
+
+        /// <summary>
+        ///     Curve evaluation: t is the normalized one-way progress in [0, 1]; returns a 0..1 shaping factor.
+        /// </summary>
+        private static float EvaluateCurve(ShapeKeyAnimMode mode, float t)
+        {
+            t = Mathf.Clamp01(t);
+
+            switch (mode)
+            {
+                // Slow at both ends, fast in the middle: cubic SmoothStep (zero slope at both ends).
+                case ShapeKeyAnimMode.SlowFastSlow:
+                    return t * t * (3f - 2f * t);
+
+                // Fast at both ends, slow in the middle: linear + cosine correction (monotonic).
+                case ShapeKeyAnimMode.FastSlowFast:
+                    return t + 0.8f * Mathf.Sin(2f * Mathf.PI * t) / (2f * Mathf.PI);
+
+                // Ease-out cubic: fastest start, decelerating to zero at the end point.
+                case ShapeKeyAnimMode.EaseOut:
+                {
+                    float inv = 1f - t;
+                    return 1f - inv * inv * inv;
+                }
+
+                // Ease-in cubic: starts from rest and keeps accelerating.
+                case ShapeKeyAnimMode.EaseIn:
+                    return t * t * t;
+
+                // Damped spring: under-damped second-order step response with visible overshoot bounce.
+                case ShapeKeyAnimMode.Spring:
+                {
+                    if (t <= 0f)
+                        return 0f;
+                    if (t >= 1f)
+                        return 1f;
+
+                    const float decay = 4f;
+                    const float omega = 10f;
+                    float envelope = Mathf.Exp(-decay * t);
+                    float oscillation = Mathf.Cos(omega * t) + (decay / omega) * Mathf.Sin(omega * t);
+                    float raw = 1f - envelope * oscillation;
+
+                    // Soft-fold the overshoot beyond 1 back inside the range (~14% first bounce).
+                    const float overshootScale = 0.5f;
+                    if (raw > 1f)
+                        return 1f - (raw - 1f) * overshootScale;
+                    if (raw < 0f)
+                        return -raw * overshootScale;
+                    return raw;
+                }
+
+                default:
+                    return t;
+            }
         }
     }
 }

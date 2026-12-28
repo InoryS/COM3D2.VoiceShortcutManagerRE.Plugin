@@ -1588,15 +1588,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             _skAnimMax = _styles.DrawFloatSliderWithInput("sk_anim_max", Localization.T("field_anim_max"), _skAnimMax, 0f, 2f, 0.05f, out changed, 175f);
             _skAnimSpeed = _styles.DrawFloatSliderWithInput("sk_anim_spd", Localization.T("field_anim_speed"), _skAnimSpeed, 0.05f, 5f, 0.05f, out changed, 175f);
 
-            // Animation mode selector (PingPong / Increase / Decrease / Random)
-            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
-            GUILayout.Label(Localization.T("field_anim_mode"), _styles.LabelStyle, GUILayout.Width(175f));
-            DrawAnimModeButton(ShapeKeyAnimMode.PingPong, Localization.T("anim_mode_pingpong"));
-            DrawAnimModeButton(ShapeKeyAnimMode.Increase, Localization.T("anim_mode_increase"));
-            DrawAnimModeButton(ShapeKeyAnimMode.Decrease, Localization.T("anim_mode_decrease"));
-            DrawAnimModeButton(ShapeKeyAnimMode.Random, Localization.T("anim_mode_random"));
-            GUILayout.FlexibleSpace();
-            GUILayout.EndHorizontal();
+            // Animation mode selector (PingPong / Increase / Decrease / Random + 5 easing curve modes)
+            DrawAnimModeSelector();
 
             // Stop behavior selector
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
@@ -1697,13 +1690,63 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             }
         }
 
-        private void DrawAnimModeButton(ShapeKeyAnimMode mode, string label)
+        private static readonly ShapeKeyAnimMode[] AnimModeOrder =
         {
-            GUIStyle style = _skAnimMode == mode ? _styles.PillButtonActiveStyle : _styles.PillButtonStyle;
-            if (GUILayout.Button(label, style, GUILayout.ExpandWidth(false)))
+            ShapeKeyAnimMode.PingPong,
+            ShapeKeyAnimMode.Increase,
+            ShapeKeyAnimMode.Decrease,
+            ShapeKeyAnimMode.Random,
+            ShapeKeyAnimMode.SlowFastSlow,
+            ShapeKeyAnimMode.FastSlowFast,
+            ShapeKeyAnimMode.EaseOut,
+            ShapeKeyAnimMode.EaseIn,
+            ShapeKeyAnimMode.Spring
+        };
+
+        /// <summary>
+        ///     Draws the label plus all animation-mode pills, wrapping to extra rows when the
+        ///     buttons would overflow the current window width (9 modes no longer fit one row).
+        /// </summary>
+        private void DrawAnimModeSelector()
+        {
+            float maxRowWidth = Mathf.Max(320f, _windowRect.width - 68f);
+            float labelWidth = 175f;
+
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Label(Localization.T("field_anim_mode"), _styles.LabelStyle, GUILayout.Width(labelWidth));
+            GUILayout.EndHorizontal();
+
+            // First wrapped row is indented by labelWidth so buttons align with the other form fields.
+            GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+            GUILayout.Space(labelWidth);
+            float usedWidth = labelWidth;
+
+            for (int i = 0; i < AnimModeOrder.Length; i++)
             {
-                _skAnimMode = mode;
+                ShapeKeyAnimMode mode = AnimModeOrder[i];
+                string label = Localization.T("anim_mode_" + mode.ToString().ToLowerInvariant());
+                GUIStyle style = _skAnimMode == mode ? _styles.PillButtonActiveStyle : _styles.PillButtonStyle;
+                float estWidth = style.CalcSize(new GUIContent(label)).x + 12f;
+
+                if (usedWidth > labelWidth && usedWidth + estWidth > maxRowWidth)
+                {
+                    GUILayout.FlexibleSpace();
+                    GUILayout.EndHorizontal();
+                    GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
+                    GUILayout.Space(labelWidth);
+                    usedWidth = labelWidth;
+                }
+
+                if (GUILayout.Button(label, style, GUILayout.ExpandWidth(false)))
+                {
+                    _skAnimMode = mode;
+                }
+
+                usedWidth += estWidth;
             }
+
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
         }
 
         private void DrawEmbeddedShapeKeyPicker()

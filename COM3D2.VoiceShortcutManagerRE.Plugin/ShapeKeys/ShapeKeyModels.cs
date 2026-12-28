@@ -21,7 +21,17 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
         /// <summary>Continuously fall from max to min, then wrap back to max.</summary>
         Decrease = 2,
         /// <summary>Jump to a new random value within [min, max] at a fixed speed interval.</summary>
-        Random = 3
+        Random = 3,
+        /// <summary>Slow-fast-slow: cubic SmoothStep ping-pong between min and max.</summary>
+        SlowFastSlow = 4,
+        /// <summary>Fast-slow-fast: linear plus cosine-correction ping-pong between min and max.</summary>
+        FastSlowFast = 5,
+        /// <summary>Ease-out: cubic deceleration ping-pong between min and max.</summary>
+        EaseOut = 6,
+        /// <summary>Ease-in: cubic acceleration ping-pong between min and max.</summary>
+        EaseIn = 7,
+        /// <summary>Spring: under-damped spring response with overshoot bounce between min and max.</summary>
+        Spring = 8
     }
 
     public enum ShapeKeyStopBehavior
@@ -59,6 +69,12 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
         /// <summary>Countdown (seconds) until the next random jump. Only used by Random mode.</summary>
         public float RandomCountdown { get; set; }
 
+        /// <summary>
+        ///     One-way normalized progress [0, 1] for the easing-curve and spring modes.
+        ///     Advanced by Speed every tick; direction is tracked by <see cref="Increasing"/>.
+        /// </summary>
+        public float Phase { get; set; }
+
         public ShapeKeyStopBehavior StopBehavior { get; set; }
 
         // Internal runtime tracking for zero-GC animation ticks and render flushing.
@@ -85,6 +101,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 Speed = Speed,
                 Increasing = Increasing,
                 RandomCountdown = RandomCountdown,
+                Phase = Phase,
                 StopBehavior = StopBehavior
             };
         }
