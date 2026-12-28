@@ -39,6 +39,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                     _orbitUpdateTarget = target;
                     _orbitUpdatePrefix = prefix;
                     _patched = true;
+                    if (logger != null)
+                    {
+                        logger.LogInfo("InputLock Harmony patch applied (UltimateOrbitCamera.Update).");
+                    }
                 }
                 else if (logger != null)
                 {

@@ -46,7 +46,9 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             _activeManager = manager;
 
             MethodInfo ctorPostfix = AccessTools.Method(typeof(ShapeKeyHarmonyPatches), "OnMorphCtorPostfix");
+#if COM3D25_UNITY_2022
             MethodInfo initGameObjectPostfix = AccessTools.Method(typeof(ShapeKeyHarmonyPatches), "OnMorphInitGameObjectPostfix");
+#endif
             MethodInfo deleteObjPostfix = AccessTools.Method(typeof(ShapeKeyHarmonyPatches), "OnMorphDeleteObjPostfix");
             MethodInfo allProcPropPostfix = AccessTools.Method(typeof(ShapeKeyHarmonyPatches), "OnMaidAllProcPropPostfix");
             MethodInfo fixMaskFlagPostfix = AccessTools.Method(typeof(ShapeKeyHarmonyPatches), "OnBodyFixMaskFlagPostfix");
@@ -59,22 +61,11 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 ctorPostfix,
                 "TMorph..ctor(TBodySkin)");
 
-            PatchPostfix(
-                AccessTools.Method(typeof(TMorph), "InitGameObject", new Type[] { typeof(GameObject) }),
-                initGameObjectPostfix,
-                "TMorph.InitGameObject(GameObject)");
-
-#if COM3D25_UNITY_2022
-            PatchPostfix(
-                AccessTools.Method(typeof(TMorph), "LoadMoprhData2", new Type[] { typeof(BinaryReader), typeof(int) }),
-                initGameObjectPostfix,
-                "TMorph.LoadMoprhData2(BinaryReader, int)");
-#else
-            PatchPostfix(
-                AccessTools.Method(typeof(TMorph), "LoadMoprhData2", new Type[] { typeof(BinaryReader) }),
-                initGameObjectPostfix,
-                "TMorph.LoadMoprhData2(BinaryReader)");
-#endif
+            // NOTE: TMorph.InitGameObject and TMorph.LoadMoprhData2 are intentionally NOT patched
+            // on the Unity 5.6 (COM3D2 2.x) build: HarmonyX/MonoMod's IL-copy detour of these two
+            // methods trips an assertion inside Mono's JIT ("unknown token type" in class.c),
+            // which is fatal and kills the game during plugin load. Morph registration is covered
+            // by the TMorph..ctor postfix, Maid.AllProcProp postfix and BootstrapFromAllLoadedMaids().
 
             PatchPostfix(
                 AccessTools.Method(typeof(TMorph), "DeleteObj", Type.EmptyTypes),
@@ -187,6 +178,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
 
             try
             {
+                if (_logger != null)
+                    _logger.LogInfo("ShapeKey Harmony: applying postfix to " + label);
                 _harmony.Patch(target, null, new HarmonyMethod(postfix));
                 _appliedPatches.Add(new AppliedPatch { Original = target, Patch = postfix });
             }
@@ -208,6 +201,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
 
             try
             {
+                if (_logger != null)
+                    _logger.LogInfo("ShapeKey Harmony: applying prefix to " + label);
                 HarmonyMethod hm = new HarmonyMethod(prefix)
                 {
                     priority = Priority.Low,

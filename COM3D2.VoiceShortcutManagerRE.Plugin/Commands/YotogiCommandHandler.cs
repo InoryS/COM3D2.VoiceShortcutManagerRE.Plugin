@@ -102,6 +102,11 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.Commands
             PatchAllOverloads(typeof(YotogiOldCommandFactory), "AddCommand", postfix);
             PatchAllOverloads(typeof(YotogiOldCommandFactory), "RemoveCommand", postfix);
             PatchAllOverloads(typeof(YotogiOldCommandFactory), "ClearCommand", postfix);
+
+            if (_logger != null)
+            {
+                _logger.LogInfo("Yotogi Harmony patches applied (" + _patchedMethods.Count + " methods).");
+            }
         }
 
         public void RemoveHarmonyPatches()
