@@ -683,7 +683,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             // Search & Filter toolbar
             GUILayout.BeginHorizontal(_styles.ToolbarStyle, UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("search_label"), _styles.LabelStyle, GUILayout.Width(48f));
-            string newSearch = GUILayout.TextField(_cmdSearch, _styles.TextFieldStyle, GUILayout.Width(210f));
+            string newSearch = _styles.DrawTextField(_cmdSearch, _styles.TextFieldStyle, GUILayout.Width(210f));
             if (newSearch != _cmdSearch)
             {
                 _cmdSearch = newSearch;
@@ -1319,18 +1319,18 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_name_optional"), _styles.LabelStyle, GUILayout.Width(210f));
-            _scName = GUILayout.TextField(_scName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _scName = _styles.DrawTextField(_scName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_label"), _styles.LabelStyle, GUILayout.Width(210f));
-            _scLabel = GUILayout.TextField(_scLabel, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _scLabel = _styles.DrawTextField(_scLabel, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             // Key + live validation
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_key"), _styles.LabelStyle, GUILayout.Width(210f));
-            _scKey = GUILayout.TextField(_scKey, _styles.TextFieldStyle, GUILayout.Width(140f));
+            _scKey = _styles.DrawTextField(_scKey, _styles.TextFieldStyle, GUILayout.Width(140f));
             ushort parsedVk;
             bool keyValid = VirtualKeyHelper.TryParseVirtualKey(_scKey, out parsedVk);
             if (keyValid)
@@ -1382,7 +1382,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             // Scene regex + quick buttons
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_scene_regex"), _styles.LabelStyle, GUILayout.Width(210f));
-            _scSceneRegex = GUILayout.TextField(_scSceneRegex, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _scSceneRegex = _styles.DrawTextField(_scSceneRegex, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             if (GUILayout.Button(Localization.T("btn_current_scene"), _styles.SmallButtonStyle, GUILayout.ExpandWidth(false)))
             {
                 string sn = _sceneContext != null ? _sceneContext.SceneName : string.Empty;
@@ -1401,13 +1401,13 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_scene_id"), _styles.LabelStyle, GUILayout.Width(210f));
-            _scSceneId = GUILayout.TextField(_scSceneId, _styles.TextFieldStyle, GUILayout.Width(120f));
+            _scSceneId = _styles.DrawTextField(_scSceneId, _styles.TextFieldStyle, GUILayout.Width(120f));
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
             // Voice phrases
             GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-            _scPhrases = GUILayout.TextArea(_scPhrases, _styles.TextAreaStyle, GUILayout.Height(46f));
+            _scPhrases = _styles.DrawTextArea(_scPhrases, _styles.TextAreaStyle, GUILayout.Height(46f));
 
             string[] parsedPhrases = ParsePhrases(_scPhrases);
             DrawDuplicatePhraseWarning(parsedPhrases);
@@ -1471,7 +1471,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_shapekey_name"), _styles.LabelStyle, GUILayout.Width(175f));
-            _skName = GUILayout.TextField(_skName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _skName = _styles.DrawTextField(_skName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             bool valChanged;
@@ -1503,7 +1503,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_shapekey_slot"), _styles.LabelStyle, GUILayout.Width(175f));
-            _skSlot = GUILayout.TextField(_skSlot, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _skSlot = _styles.DrawTextField(_skSlot, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             if (GUILayout.Button(Localization.T("btn_all_slots"), _styles.SmallButtonStyle, GUILayout.ExpandWidth(false)))
             {
                 _skSlot = string.Empty;
@@ -1511,7 +1511,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             GUILayout.EndHorizontal();
 
             GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-            _skStaticPhrases = GUILayout.TextArea(_skStaticPhrases, _styles.TextAreaStyle, GUILayout.Height(42f));
+            _skStaticPhrases = _styles.DrawTextArea(_skStaticPhrases, _styles.TextAreaStyle, GUILayout.Height(42f));
 
             string[] parsedPhrases = ParsePhrases(_skStaticPhrases);
             DrawDuplicatePhraseWarning(parsedPhrases);
@@ -1580,7 +1580,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_shapekey_name"), _styles.LabelStyle, GUILayout.Width(175f));
-            _skName = GUILayout.TextField(_skName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _skName = _styles.DrawTextField(_skName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             bool changed;
@@ -1602,7 +1602,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_shapekey_slot"), _styles.LabelStyle, GUILayout.Width(175f));
-            _skSlot = GUILayout.TextField(_skSlot, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _skSlot = _styles.DrawTextField(_skSlot, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             if (GUILayout.Button(Localization.T("btn_all_slots"), _styles.SmallButtonStyle, GUILayout.ExpandWidth(false)))
             {
                 _skSlot = string.Empty;
@@ -1612,14 +1612,14 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.BeginVertical(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_start_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-            _skAnimStartPhrases = GUILayout.TextArea(_skAnimStartPhrases, _styles.TextAreaStyle, GUILayout.Height(40f));
+            _skAnimStartPhrases = _styles.DrawTextArea(_skAnimStartPhrases, _styles.TextAreaStyle, GUILayout.Height(40f));
             GUILayout.EndVertical();
 
             GUILayout.Space(8f);
 
             GUILayout.BeginVertical(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_stop_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-            _skAnimStopPhrases = GUILayout.TextArea(_skAnimStopPhrases, _styles.TextAreaStyle, GUILayout.Height(40f));
+            _skAnimStopPhrases = _styles.DrawTextArea(_skAnimStopPhrases, _styles.TextAreaStyle, GUILayout.Height(40f));
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();
 
@@ -1807,7 +1807,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             // Filter row
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("search_label"), _styles.LabelStyle, GUILayout.Width(48f));
-            _pickerSearch = GUILayout.TextField(_pickerSearch, _styles.TextFieldStyle, GUILayout.Width(180f));
+            _pickerSearch = _styles.DrawTextField(_pickerSearch, _styles.TextFieldStyle, GUILayout.Width(180f));
             if (!string.IsNullOrEmpty(_pickerSearch) && GUILayout.Button("×", _styles.SmallButtonStyle, GUILayout.Width(24f)))
             {
                 _pickerSearch = string.Empty;
@@ -1987,7 +1987,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_mpn"), _styles.LabelStyle, GUILayout.Width(175f));
-            _propMpn = GUILayout.TextField(_propMpn, _styles.TextFieldStyle, GUILayout.Width(160f));
+            _propMpn = _styles.DrawTextField(_propMpn, _styles.TextFieldStyle, GUILayout.Width(160f));
             if (GUILayout.Button(Localization.T("btn_pick_from_maid"), _showEquippedDrawer ? _styles.PrimaryButtonStyle : _styles.ButtonStyle, GUILayout.ExpandWidth(false)))
             {
                 _showEquippedDrawer = !_showEquippedDrawer;
@@ -2033,7 +2033,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_menu_file"), _styles.LabelStyle, GUILayout.Width(175f));
-            _propFilename = GUILayout.TextField(_propFilename, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _propFilename = _styles.DrawTextField(_propFilename, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             _propTemp = GUILayout.Toggle(_propTemp, " " + Localization.T("field_temp"), _styles.ToggleStyle, UIStyles.EmptyOptions);
@@ -2044,7 +2044,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             {
                 GUILayout.BeginHorizontal(_styles.ToolbarStyle, UIStyles.EmptyOptions);
                 GUILayout.Label(Localization.T("field_mask_slot"), _styles.LabelStyle, GUILayout.Width(150f));
-                _propMaskSlot = GUILayout.TextField(_propMaskSlot, _styles.TextFieldStyle, GUILayout.Width(140f));
+                _propMaskSlot = _styles.DrawTextField(_propMaskSlot, _styles.TextFieldStyle, GUILayout.Width(140f));
 
                 GUILayout.Space(8f);
                 GUILayout.Label(Localization.T("field_mask_visible"), _styles.LabelStyle, GUILayout.Width(76f));
@@ -2056,7 +2056,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             }
 
             GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-            _propPhrases = GUILayout.TextArea(_propPhrases, _styles.TextAreaStyle, GUILayout.Height(46f));
+            _propPhrases = _styles.DrawTextArea(_propPhrases, _styles.TextAreaStyle, GUILayout.Height(46f));
 
             string[] parsedPhrases = ParsePhrases(_propPhrases);
             DrawDuplicatePhraseWarning(parsedPhrases);
@@ -2155,7 +2155,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             GUILayout.BeginVertical(_styles.CardStyle, UIStyles.EmptyOptions);
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("search_label"), _styles.SmallLabelStyle, GUILayout.Width(44f));
-            _equippedSearch = GUILayout.TextField(_equippedSearch, _styles.TextFieldStyle, GUILayout.Width(200f));
+            _equippedSearch = _styles.DrawTextField(_equippedSearch, _styles.TextFieldStyle, GUILayout.Width(200f));
             if (GUILayout.Button(Localization.T("picker_refresh"), _styles.SmallButtonStyle, GUILayout.ExpandWidth(false)))
             {
                 _equippedDirty = true;
@@ -2252,7 +2252,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             {
                 GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
                 GUILayout.Label(Localization.T("search_label"), _styles.SmallLabelStyle, GUILayout.Width(44f));
-                _yotogiLiveSearch = GUILayout.TextField(_yotogiLiveSearch, _styles.TextFieldStyle, GUILayout.Width(200f));
+                _yotogiLiveSearch = _styles.DrawTextField(_yotogiLiveSearch, _styles.TextFieldStyle, GUILayout.Width(200f));
                 GUILayout.FlexibleSpace();
                 GUILayout.EndHorizontal();
 
@@ -2302,12 +2302,12 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_yotogi_cmd"), _styles.LabelStyle, GUILayout.Width(195f));
-            _yotogiCmd = GUILayout.TextField(_yotogiCmd, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _yotogiCmd = _styles.DrawTextField(_yotogiCmd, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_yotogi_skill"), _styles.LabelStyle, GUILayout.Width(195f));
-            _yotogiSkill = GUILayout.TextField(_yotogiSkill, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _yotogiSkill = _styles.DrawTextField(_yotogiSkill, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             if (_sceneContext != null && !CompatHelpers.IsNullOrWhiteSpace(_sceneContext.YotogiSkillName))
             {
                 if (GUILayout.Button(Localization.T("btn_use_current_skill"), _styles.SmallButtonStyle, GUILayout.ExpandWidth(false)))
@@ -2318,7 +2318,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             GUILayout.EndHorizontal();
 
             GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-            _yotogiPhrases = GUILayout.TextArea(_yotogiPhrases, _styles.TextAreaStyle, GUILayout.Height(46f));
+            _yotogiPhrases = _styles.DrawTextArea(_yotogiPhrases, _styles.TextAreaStyle, GUILayout.Height(46f));
 
             string[] parsedPhrases = ParsePhrases(_yotogiPhrases);
             DrawDuplicatePhraseWarning(parsedPhrases);
@@ -2373,7 +2373,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             DrawBuiltInCatPill(VoiceCommandCategory.EyeHead, Localization.GetCategoryLabel(VoiceCommandCategory.EyeHead));
             DrawBuiltInCatPill(VoiceCommandCategory.Clothing, Localization.GetCategoryLabel(VoiceCommandCategory.Clothing));
             GUILayout.Space(8f);
-            _builtInSearch = GUILayout.TextField(_builtInSearch, _styles.TextFieldStyle, GUILayout.Width(170f));
+            _builtInSearch = _styles.DrawTextField(_builtInSearch, _styles.TextFieldStyle, GUILayout.Width(170f));
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
@@ -2443,7 +2443,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                         _editFormLoaded = true;
                         _edPhrases = ToPhraseText(selectedDesc.Getter(_configStore.VoiceConfig) ?? new string[0]);
                     }
-                    _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+                    _edPhrases = _styles.DrawTextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
                     string[] editedPhrases = ParsePhrases(_edPhrases);
                     DrawDuplicatePhraseWarning(editedPhrases);
 
@@ -2469,7 +2469,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
                     GUILayout.Space(4f);
                     GUILayout.Label(Localization.T("builtin_add_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-                    _builtInAddPhrases = GUILayout.TextField(_builtInAddPhrases, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+                    _builtInAddPhrases = _styles.DrawTextField(_builtInAddPhrases, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
 
                     string[] parsedNew = ParsePhrases(_builtInAddPhrases);
                     DrawDuplicatePhraseWarning(parsedNew);
@@ -2651,17 +2651,17 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             {
                 GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
                 GUILayout.Label(Localization.T("field_vym_val1"), _styles.LabelStyle, GUILayout.Width(160f));
-                _vymValue1 = GUILayout.TextField(_vymValue1, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+                _vymValue1 = _styles.DrawTextField(_vymValue1, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
                 GUILayout.EndHorizontal();
 
                 GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
                 GUILayout.Label(Localization.T("field_vym_val2"), _styles.LabelStyle, GUILayout.Width(160f));
-                _vymValue2 = GUILayout.TextField(_vymValue2, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+                _vymValue2 = _styles.DrawTextField(_vymValue2, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
                 GUILayout.EndHorizontal();
             }
 
             GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-            _vymPhrases = GUILayout.TextArea(_vymPhrases, _styles.TextAreaStyle, GUILayout.Height(46f));
+            _vymPhrases = _styles.DrawTextArea(_vymPhrases, _styles.TextAreaStyle, GUILayout.Height(46f));
 
             string[] parsedPhrases = ParsePhrases(_vymPhrases);
             DrawDuplicatePhraseWarning(parsedPhrases);
@@ -2729,33 +2729,33 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_vym_face") + ":", _styles.LabelStyle, GUILayout.Width(175f));
-            _edVymFace = GUILayout.TextField(_edVymFace, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _edVymFace = _styles.DrawTextField(_edVymFace, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_vym_blend") + ":", _styles.LabelStyle, GUILayout.Width(175f));
-            _edVymBlend = GUILayout.TextField(_edVymBlend, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _edVymBlend = _styles.DrawTextField(_edVymBlend, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_vym_tags") + ":", _styles.LabelStyle, GUILayout.Width(175f));
-            _edVymTags = GUILayout.TextField(_edVymTags, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _edVymTags = _styles.DrawTextField(_edVymTags, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_vym_motion") + ":", _styles.LabelStyle, GUILayout.Width(175f));
-            _edVymMotion = GUILayout.TextField(_edVymMotion, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _edVymMotion = _styles.DrawTextField(_edVymMotion, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_vym_voiceset") + ":", _styles.LabelStyle, GUILayout.Width(175f));
-            _edVymVoiceSet = GUILayout.TextField(_edVymVoiceSet, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _edVymVoiceSet = _styles.DrawTextField(_edVymVoiceSet, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             _edVymLoop = GUILayout.Toggle(_edVymLoop, " " + Localization.T("field_vym_loop"), _styles.ToggleStyle, UIStyles.EmptyOptions);
 
             GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-            _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+            _edPhrases = _styles.DrawTextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
 
             string[] parsedPhrases = ParsePhrases(_edPhrases);
             DrawDuplicatePhraseWarning(parsedPhrases);
@@ -2794,18 +2794,18 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_vym_cfg_name") + ":", _styles.LabelStyle, GUILayout.Width(175f));
-            _edVymCfgName = GUILayout.TextField(_edVymCfgName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _edVymCfgName = _styles.DrawTextField(_edVymCfgName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_vym_cfg_value") + ":", _styles.LabelStyle, GUILayout.Width(175f));
-            _edVymCfgValue = GUILayout.TextField(_edVymCfgValue, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _edVymCfgValue = _styles.DrawTextField(_edVymCfgValue, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             _edVymCfgInit = GUILayout.Toggle(_edVymCfgInit, " " + Localization.T("field_vym_cfg_init"), _styles.ToggleStyle, UIStyles.EmptyOptions);
 
             GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-            _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+            _edPhrases = _styles.DrawTextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
 
             string[] parsedPhrases = ParsePhrases(_edPhrases);
             DrawDuplicatePhraseWarning(parsedPhrases);
@@ -2838,18 +2838,18 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label("X:", _styles.LabelStyle, GUILayout.Width(30f));
-            _edVymMoveX = GUILayout.TextField(_edVymMoveX, _styles.TextFieldStyle, GUILayout.Width(90f));
+            _edVymMoveX = _styles.DrawTextField(_edVymMoveX, _styles.TextFieldStyle, GUILayout.Width(90f));
             GUILayout.Label("Y:", _styles.LabelStyle, GUILayout.Width(24f));
-            _edVymMoveY = GUILayout.TextField(_edVymMoveY, _styles.TextFieldStyle, GUILayout.Width(90f));
+            _edVymMoveY = _styles.DrawTextField(_edVymMoveY, _styles.TextFieldStyle, GUILayout.Width(90f));
             GUILayout.Label("Z:", _styles.LabelStyle, GUILayout.Width(24f));
-            _edVymMoveZ = GUILayout.TextField(_edVymMoveZ, _styles.TextFieldStyle, GUILayout.Width(90f));
+            _edVymMoveZ = _styles.DrawTextField(_edVymMoveZ, _styles.TextFieldStyle, GUILayout.Width(90f));
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
             _edVymMoveUse = GUILayout.Toggle(_edVymMoveUse, " " + Localization.T("field_vym_move_use"), _styles.ToggleStyle, UIStyles.EmptyOptions);
 
             GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-            _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+            _edPhrases = _styles.DrawTextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
 
             string[] parsedPhrases = ParsePhrases(_edPhrases);
             DrawDuplicatePhraseWarning(parsedPhrases);
@@ -2898,7 +2898,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
                     _edPhrases = ToPhraseText(desc.Getter(_configStore.VymConfig));
                 }
             }
-            _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+            _edPhrases = _styles.DrawTextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
 
             string[] parsedPhrases = ParsePhrases(_edPhrases);
             DrawDuplicatePhraseWarning(parsedPhrases);
@@ -2929,16 +2929,16 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_cfg_name") + ":", _styles.LabelStyle, GUILayout.Width(175f));
-            _edCfgName = GUILayout.TextField(_edCfgName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _edCfgName = _styles.DrawTextField(_edCfgName, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal(UIStyles.EmptyOptions);
             GUILayout.Label(Localization.T("field_cfg_value") + ":", _styles.LabelStyle, GUILayout.Width(175f));
-            _edCfgValue = GUILayout.TextField(_edCfgValue, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
+            _edCfgValue = _styles.DrawTextField(_edCfgValue, _styles.TextFieldStyle, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             GUILayout.Label(Localization.T("field_phrases"), _styles.LabelStyle, UIStyles.EmptyOptions);
-            _edPhrases = GUILayout.TextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
+            _edPhrases = _styles.DrawTextArea(_edPhrases, _styles.TextAreaStyle, GUILayout.Height(60f));
 
             string[] parsedPhrases = ParsePhrases(_edPhrases);
             DrawDuplicatePhraseWarning(parsedPhrases);
