@@ -80,8 +80,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
         // Internal runtime tracking for zero-GC animation ticks and render flushing.
         internal bool IsPreview;
         internal bool IsStandardFaceKey;
-        internal float LastAppliedFaceValue = float.NaN;
-        internal float LastAppliedBodyValue = float.NaN;
+        internal float LastAppliedValue = float.NaN;
 
         public ShapeKeyOverride Clone()
         {

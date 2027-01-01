@@ -445,6 +445,16 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.UI
             Skin.settings.selectionColor = new Color(0.25f, 0.52f, 0.96f, 0.45f);
         }
 
+        public string DrawTextField(string text, GUIStyle style, params GUILayoutOption[] options)
+        {
+            return GUILayout.TextField(text ?? string.Empty, style, options);
+        }
+
+        public string DrawTextArea(string text, GUIStyle style, params GUILayoutOption[] options)
+        {
+            return GUILayout.TextArea(text ?? string.Empty, style, options);
+        }
+
         /// <summary>
         /// Draws a labeled float slider with [-]/[+] step buttons and a decimal-friendly TextField
         /// (supports partial typing like "0.", "-", "1.25" without snapping until valid).

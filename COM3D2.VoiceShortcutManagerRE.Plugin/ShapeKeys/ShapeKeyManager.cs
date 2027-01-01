@@ -42,11 +42,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
         private readonly Dictionary<TMorph, Dictionary<int, float>> _originalValues =
             new Dictionary<TMorph, Dictionary<int, float>>();
 
-        // Pre-allocated dirty flush queues.
-        private readonly HashSet<TMorph> _dirtyFullSet = new HashSet<TMorph>();
-        private readonly List<TMorph> _dirtyFullList = new List<TMorph>(16);
-        private readonly HashSet<TMorph> _dirtyFaceSet = new HashSet<TMorph>();
-        private readonly List<TMorph> _dirtyFaceList = new List<TMorph>(8);
+        // A game blend can consume a queued update before LateUpdate.
+        private readonly HashSet<TMorph> _dirtyMorphs = new HashSet<TMorph>();
+        private readonly List<TMorph> _flushList = new List<TMorph>(16);
+        private readonly List<ShapeKeyOverride> _changedOverrides = new List<ShapeKeyOverride>(8);
 
         // Reusable scratch buffers.
         private readonly HashSet<Maid> _targetMaidScratch = new HashSet<Maid>();
@@ -185,8 +184,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
 
             float interval = BodyAnimationUpdateInterval;
             bool allowBodyFlush = interval <= 0f || _bodyFlushTimer >= interval;
-            bool anyBodyNeedsFlush = false;
+            if (allowBodyFlush && interval > 0f)
+                _bodyFlushTimer = 0f;
 
+            _changedOverrides.Clear();
             for (int i = 0; i < overrideCount; i++)
             {
                 ShapeKeyOverride ov = _overrideList[i];
@@ -194,104 +195,65 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                     continue;
 
                 AdvanceAnimation(ov, dt);
+                if (!ov.IsStandardFaceKey && !allowBodyFlush)
+                    continue;
 
-                bool faceChanged = float.IsNaN(ov.LastAppliedFaceValue)
-                    || Mathf.Abs(ov.CurrentValue - ov.LastAppliedFaceValue) >= ChangeEpsilon;
+                if (Mathf.Abs(ov.CurrentValue - ov.LastAppliedValue) < ChangeEpsilon)
+                    continue;
 
-                if (faceChanged)
-                {
-                    if (ov.IsStandardFaceKey)
-                    {
-                        // Standard face keys piggyback on the game's per-frame FixBlendValues_Face.
-                        QueueFaceDirtyForOverride(ov);
-                        ov.LastAppliedFaceValue = ov.CurrentValue;
-                    }
-                    else if (allowBodyFlush)
-                    {
-                        QueueFullDirtyForOverride(ov, ref anyBodyNeedsFlush);
-                        ov.LastAppliedFaceValue = ov.CurrentValue;
-                        ov.LastAppliedBodyValue = ov.CurrentValue;
-                    }
-                }
-
-                if (allowBodyFlush)
-                {
-                    bool bodyChanged = float.IsNaN(ov.LastAppliedBodyValue)
-                        || Mathf.Abs(ov.CurrentValue - ov.LastAppliedBodyValue) >= ChangeEpsilon;
-
-                    if (bodyChanged)
-                    {
-                        if (!ov.IsStandardFaceKey)
-                        {
-                            QueueFullDirtyForOverride(ov, ref anyBodyNeedsFlush);
-                        }
-                        ov.LastAppliedBodyValue = ov.CurrentValue;
-                    }
-                }
+                ov.LastAppliedValue = ov.CurrentValue;
+                _changedOverrides.Add(ov);
             }
 
-            if (anyBodyNeedsFlush || (allowBodyFlush && interval > 0f))
+            if (_changedOverrides.Count == 0)
+                return;
+
+            // Look up the changed keys before resolving owners or slot filters. A mesh only
+            // needs one match: the blend prefix applies all of its current overrides.
+            _registry.CopyActiveMorphsTo(_morphScratch);
+            for (int i = 0; i < _morphScratch.Count; i++)
             {
-                _bodyFlushTimer = 0f;
+                TMorph morph = _morphScratch[i];
+                for (int j = 0; j < _changedOverrides.Count; j++)
+                {
+                    ShapeKeyOverride ov = _changedOverrides[j];
+                    if (MatchesOverride(morph, ov, out _) &&
+                        (!ov.IsStandardFaceKey || ShapeKeyRegistry.IsFaceMorph(morph)))
+                    {
+                        _dirtyMorphs.Add(morph);
+                        break;
+                    }
+                }
             }
         }
 
-        /// <summary>
-        /// Coalesced dirty-morph flush called from Plugin.LateUpdate().
-        /// The Harmony prefix on FixBlendValues applies the override values even when invoked here.
-        /// </summary>
         public void TickLateUpdate()
         {
-            if (_disposed)
+            if (_disposed || _dirtyMorphs.Count == 0)
                 return;
 
-            int fullCount = _dirtyFullList.Count;
-            int faceCount = _dirtyFaceList.Count;
-            if (fullCount == 0 && faceCount == 0)
-                return;
+            foreach (TMorph morph in _dirtyMorphs)
+                _flushList.Add(morph);
 
-            for (int i = 0; i < fullCount; i++)
+            for (int i = 0; i < _flushList.Count; i++)
             {
-                TMorph morph = _dirtyFullList[i];
-                if (!ShapeKeyRegistry.IsMorphAlive(morph))
+                TMorph morph = _flushList[i];
+                if (!_dirtyMorphs.Remove(morph) || !ShapeKeyRegistry.IsMorphAlive(morph))
                     continue;
 
                 try
                 {
-                    morph.FixBlendValues();
                     if (ShapeKeyRegistry.IsFaceMorph(morph))
                         morph.FixBlendValues_Face();
+                    else
+                        morph.FixBlendValues();
                 }
                 catch (Exception ex)
                 {
-                    if (_logger != null)
-                        _logger.LogDebug("FixBlendValues failed on morph: " + ex.Message);
+                    _logger?.LogDebug("FixBlendValues failed on morph: " + ex.Message);
                 }
             }
-
-            for (int i = 0; i < faceCount; i++)
-            {
-                TMorph morph = _dirtyFaceList[i];
-                if (_dirtyFullSet.Contains(morph))
-                    continue;
-                if (!ShapeKeyRegistry.IsMorphAlive(morph))
-                    continue;
-
-                try
-                {
-                    morph.FixBlendValues_Face();
-                }
-                catch (Exception ex)
-                {
-                    if (_logger != null)
-                        _logger.LogDebug("FixBlendValues_Face failed on morph: " + ex.Message);
-                }
-            }
-
-            _dirtyFullList.Clear();
-            _dirtyFullSet.Clear();
-            _dirtyFaceList.Clear();
-            _dirtyFaceSet.Clear();
+            _flushList.Clear();
         }
 
         public void Dispose()
@@ -355,13 +317,11 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             ov.SlotFilter = normalizedSlot;
             ov.TargetScope = scope;
             ov.TargetMaidGuid = normalizedGuid;
-            ov.LastAppliedFaceValue = value;
-            ov.LastAppliedBodyValue = value;
+            ov.LastAppliedValue = value;
 
             _registry.BootstrapFromAllLoadedMaids();
             RefreshTargetMaidCache();
             ApplyOverrideToTargetMorphs(ov);
-            QueueFullDirtyForOverride(ov);
         }
 
         public void StartAnimation(
@@ -433,13 +393,11 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             // so the previous animation's progress never leaks into the new curve.
             if (IsCurveAnimMode(animMode))
                 ov.Phase = 0f;
-            ov.LastAppliedFaceValue = float.NaN;
-            ov.LastAppliedBodyValue = float.NaN;
+            ov.LastAppliedValue = float.NaN;
 
             _registry.BootstrapFromAllLoadedMaids();
             RefreshTargetMaidCache();
             ApplyOverrideToTargetMorphs(ov);
-            QueueFullDirtyForOverride(ov);
         }
 
         public void StopAnimation(string keyName, ShapeKeyStopBehavior? overrideStopBehavior = null)
@@ -464,9 +422,8 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 case ShapeKeyStopBehavior.HoldCurrent:
                     ov.Mode = ShapeKeyOverrideMode.Static;
                     ov.IsPaused = false;
-                    ov.LastAppliedFaceValue = ov.CurrentValue;
-                    ov.LastAppliedBodyValue = ov.CurrentValue;
-                    QueueFullDirtyForOverride(ov);
+                    ov.LastAppliedValue = ov.CurrentValue;
+                    QueueDirtyForOverride(ov);
                     break;
 
                 case ShapeKeyStopBehavior.ResetToZero:
@@ -569,12 +526,11 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 RefreshTargetMaidCache();
                 ApplyOverrideToTargetMorphs(_previewOverride);
             }
-            else
+            else if (_previewOverride.CurrentValue != value)
             {
                 _previewOverride.CurrentValue = value;
+                QueueDirtyForOverride(_previewOverride);
             }
-
-            QueueFullDirtyForOverride(_previewOverride);
         }
 
         public void ClearPreview()
@@ -586,7 +542,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             _previewOverride = null;
 
             _registry.PruneDestroyedMorphs();
-            HashSet<Maid> targets = ResolveActiveTargetMaids();
             _registry.CopyActiveMorphsTo(_morphScratch);
             for (int i = 0; i < _morphScratch.Count; i++)
             {
@@ -605,15 +560,15 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                     {
                         ShapeKeyOverride ov = _overrideList[j];
                         if (ov != null && ov.IsActive)
-                            ApplyOverrideToMorph(morph, ov, false, targets);
+                            ApplyOverrideToMorph(morph, ov);
                     }
-                    QueueFullDirty(morph);
+                    _dirtyMorphs.Add(morph);
                     continue;
                 }
 
                 float restoreVal = TakeCapturedOriginal(morph, blendIndex);
                 ApplyBlendValue(morph, blendIndex, restoreVal);
-                QueueFullDirty(morph);
+                _dirtyMorphs.Add(morph);
             }
         }
 
@@ -721,7 +676,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
 
             if (ApplyAllOverridesToMorph(morph))
             {
-                QueueFullDirty(morph);
+                _dirtyMorphs.Add(morph);
             }
         }
 
@@ -732,10 +687,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
 
             _registry.UnregisterMorph(morph);
             _originalValues.Remove(morph);
-            if (_dirtyFullSet.Remove(morph))
-                _dirtyFullList.Remove(morph);
-            if (_dirtyFaceSet.Remove(morph))
-                _dirtyFaceList.Remove(morph);
+            _dirtyMorphs.Remove(morph);
         }
 
         internal void OnMaidPropsOrMaskChanged(Maid maid)
@@ -743,23 +695,16 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             if (_disposed || maid == null)
                 return;
 
-            _registry.RegisterMorphsForMaid(maid);
-
-            if (_overrideList.Count == 0 && _previewOverride == null)
-                return;
-
             _skinQueryScratch.Clear();
             ShapeKeyRegistry.EnumerateBodySkins(maid.body0, _skinQueryScratch);
             for (int i = 0; i < _skinQueryScratch.Count; i++)
             {
-                TBodySkin skin = _skinQueryScratch[i];
-                if (skin != null && skin.morph != null)
-                {
-                    if (ApplyAllOverridesToMorph(skin.morph))
-                    {
-                        QueueFullDirty(skin.morph);
-                    }
-                }
+                TMorph morph = _skinQueryScratch[i]?.morph;
+                if (morph == null)
+                    continue;
+                _registry.RegisterMorph(morph);
+                if (ApplyAllOverridesToMorph(morph))
+                    _dirtyMorphs.Add(morph);
             }
         }
 
@@ -767,25 +712,16 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
         /// Hot-path Harmony Prefix delegate. Applies all active overrides (and the preview override)
         /// whose key exists in this morph, directly via morph.hash (ShapekeyMaster-style).
         /// </summary>
-        internal void OnFixBlendValuesPrefix(TMorph morph, bool isFaceFix)
+        internal void OnFixBlendValuesPrefix(TMorph morph, bool isFaceFix, bool updatesMesh = true)
         {
-            if (_disposed || morph == null || morph.hash == null || morph.MorphCount <= 0)
+            if (_disposed || morph == null)
                 return;
 
-            if (_overrideList.Count == 0 && _previewOverride == null)
-                return;
+            if (_overrideList.Count != 0 || _previewOverride != null)
+                ApplyAllOverridesToMorph(morph);
 
-            HashSet<Maid> targets = ResolveActiveTargetMaids();
-
-            for (int i = 0; i < _overrideList.Count; i++)
-            {
-                ApplyOverrideToMorph(morph, _overrideList[i], false, targets);
-            }
-
-            if (_previewOverride != null)
-            {
-                ApplyOverrideToMorph(morph, _previewOverride, false, targets);
-            }
+            if (updatesMesh && _dirtyMorphs.Contains(morph) && isFaceFix == ShapeKeyRegistry.IsFaceMorph(morph))
+                _dirtyMorphs.Remove(morph);
         }
 
         // ------------------------------------------------------------------
@@ -823,7 +759,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 }
 
                 ApplyBlendValue(morph, blendIndex, targetVal);
-                QueueFullDirty(morph);
+                _dirtyMorphs.Add(morph);
             }
         }
 
@@ -849,11 +785,11 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 return;
 
             _registry.PruneDestroyedMorphs();
-            HashSet<Maid> targets = ResolveActiveTargetMaids();
             _registry.CopyActiveMorphsTo(_morphScratch);
             for (int i = 0; i < _morphScratch.Count; i++)
             {
-                ApplyOverrideToMorph(_morphScratch[i], ov, false, targets);
+                if (ApplyOverrideToMorph(_morphScratch[i], ov))
+                    _dirtyMorphs.Add(_morphScratch[i]);
             }
         }
 
@@ -862,38 +798,30 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             if (morph == null || morph.hash == null || morph.MorphCount <= 0)
                 return false;
 
-            HashSet<Maid> targets = ResolveActiveTargetMaids();
             bool applied = false;
             for (int i = 0; i < _overrideList.Count; i++)
             {
-                applied |= ApplyOverrideToMorph(morph, _overrideList[i], false, targets);
+                applied |= ApplyOverrideToMorph(morph, _overrideList[i]);
             }
 
             if (_previewOverride != null)
             {
-                applied |= ApplyOverrideToMorph(morph, _previewOverride, false, targets);
+                applied |= ApplyOverrideToMorph(morph, _previewOverride);
             }
 
             return applied;
         }
 
-        private bool ApplyOverrideToMorph(TMorph morph, ShapeKeyOverride ov, bool releaseOnly, HashSet<Maid> targets)
+        private bool MatchesOverride(TMorph morph, ShapeKeyOverride ov, out int index)
         {
-            if (morph == null || ov == null || !ov.IsActive || morph.hash == null || morph.MorphCount <= 0)
-                return false;
+            return ShapeKeyRegistry.TryResolveBlendIndexExact(morph, ov.KeyName, out index)
+                && ShapeKeyRegistry.MatchesMaidScope(ShapeKeyRegistry.GetOwningMaid(morph), ov, _cachedTargetMaids)
+                && ShapeKeyRegistry.MatchesSlotFilter(morph, ov.SlotFilter);
+        }
 
-            if (!releaseOnly)
-            {
-                Maid owner = ShapeKeyRegistry.GetOwningMaid(morph);
-                if (!ShapeKeyRegistry.MatchesMaidScope(owner, ov, targets))
-                    return false;
-
-                if (!ShapeKeyRegistry.MatchesSlotFilter(morph, ov.SlotFilter))
-                    return false;
-            }
-
-            int blendIndex;
-            if (!ShapeKeyRegistry.TryResolveBlendIndexExact(morph, ov.KeyName, out blendIndex))
+        private bool ApplyOverrideToMorph(TMorph morph, ShapeKeyOverride ov)
+        {
+            if (ov == null || !ov.IsActive || !MatchesOverride(morph, ov, out int blendIndex))
                 return false;
 
             CaptureOriginalValueIfNeeded(morph, blendIndex);
@@ -906,14 +834,10 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             if (morph == null || blendIndex < 0 || blendIndex >= morph.MorphCount)
                 return;
 
-            float[] backup = ShapeKeyRegistry.GetBlendValuesBackup(morph);
-            int backupLen = backup != null ? backup.Length : 0;
-
+            // Both TMorph and TMorphSkin update the backup array in SetBlendValues.
             try
             {
                 morph.SetBlendValues(blendIndex, value);
-                if ((uint)blendIndex < (uint)backupLen)
-                    backup[blendIndex] = value;
             }
             catch
             {
@@ -978,7 +902,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
                 foreach (KeyValuePair<int, float> pair in kvp.Value)
                 {
                     ApplyBlendValue(morph, pair.Key, pair.Value);
-                    QueueFullDirty(morph);
+                    _dirtyMorphs.Add(morph);
                 }
             }
 
@@ -988,113 +912,22 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
         private void ReapplyAllOverridesAndFlush()
         {
             _registry.PruneDestroyedMorphs();
-            HashSet<Maid> targets = ResolveActiveTargetMaids();
             _registry.CopyActiveMorphsTo(_morphScratch);
-
             for (int i = 0; i < _morphScratch.Count; i++)
             {
-                TMorph morph = _morphScratch[i];
-                bool applied = false;
-                for (int j = 0; j < _overrideList.Count; j++)
-                {
-                    applied |= ApplyOverrideToMorph(morph, _overrideList[j], false, targets);
-                }
-                if (_previewOverride != null)
-                {
-                    applied |= ApplyOverrideToMorph(morph, _previewOverride, false, targets);
-                }
-                if (applied)
-                    QueueFullDirty(morph);
+                if (ApplyAllOverridesToMorph(_morphScratch[i]))
+                    _dirtyMorphs.Add(_morphScratch[i]);
             }
         }
 
-        private void QueueFullDirtyForOverride(ShapeKeyOverride ov)
+        private void QueueDirtyForOverride(ShapeKeyOverride ov)
         {
-            bool unused = false;
-            QueueFullDirtyForOverride(ov, ref unused);
-        }
-
-        private void QueueFullDirtyForOverride(ShapeKeyOverride ov, ref bool anyBodyNeedsFlush)
-        {
-            if (ov == null)
-                return;
-
             _registry.CopyActiveMorphsTo(_morphScratch);
-            if (_morphScratch.Count == 0)
-                return;
-
-            HashSet<Maid> targets = ResolveActiveTargetMaids();
             for (int i = 0; i < _morphScratch.Count; i++)
             {
-                TMorph morph = _morphScratch[i];
-                if (morph == null || morph.hash == null || morph.MorphCount <= 0)
-                    continue;
-
-                Maid owner = ShapeKeyRegistry.GetOwningMaid(morph);
-                if (!ShapeKeyRegistry.MatchesMaidScope(owner, ov, targets))
-                    continue;
-
-                if (!ShapeKeyRegistry.MatchesSlotFilter(morph, ov.SlotFilter))
-                    continue;
-
-                int blendIndex;
-                if (!ShapeKeyRegistry.TryResolveBlendIndexExact(morph, ov.KeyName, out blendIndex))
-                    continue;
-
-                QueueFullDirty(morph);
-                anyBodyNeedsFlush = true;
+                if (MatchesOverride(_morphScratch[i], ov, out _))
+                    _dirtyMorphs.Add(_morphScratch[i]);
             }
-        }
-
-        private void QueueFaceDirtyForOverride(ShapeKeyOverride ov)
-        {
-            if (ov == null)
-                return;
-
-            _registry.CopyActiveMorphsTo(_morphScratch);
-            if (_morphScratch.Count == 0)
-                return;
-
-            HashSet<Maid> targets = ResolveActiveTargetMaids();
-            for (int i = 0; i < _morphScratch.Count; i++)
-            {
-                TMorph morph = _morphScratch[i];
-                if (morph == null || morph.hash == null || morph.MorphCount <= 0)
-                    continue;
-
-                if (!ShapeKeyRegistry.IsFaceMorph(morph))
-                    continue;
-
-                Maid owner = ShapeKeyRegistry.GetOwningMaid(morph);
-                if (!ShapeKeyRegistry.MatchesMaidScope(owner, ov, targets))
-                    continue;
-
-                if (!ShapeKeyRegistry.MatchesSlotFilter(morph, ov.SlotFilter))
-                    continue;
-
-                int blendIndex;
-                if (!ShapeKeyRegistry.TryResolveBlendIndexExact(morph, ov.KeyName, out blendIndex))
-                    continue;
-
-                QueueFaceDirty(morph);
-            }
-        }
-
-        private void QueueFullDirty(TMorph morph)
-        {
-            if (morph != null && _dirtyFullSet.Add(morph))
-                _dirtyFullList.Add(morph);
-        }
-
-        private void QueueFaceDirty(TMorph morph)
-        {
-            if (morph != null && !_dirtyFullSet.Contains(morph) && _dirtyFaceSet.Add(morph))
-                _dirtyFaceList.Add(morph);
-        }
-
-        private HashSet<Maid> ResolveActiveTargetMaids()
-        {
-            return _cachedTargetMaids;
         }
 
         private void RefreshTargetMaidCache()

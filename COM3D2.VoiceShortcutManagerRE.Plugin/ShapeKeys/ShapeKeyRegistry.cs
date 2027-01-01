@@ -13,19 +13,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
     /// </summary>
     internal sealed class ShapeKeyRegistry
     {
-        private const BindingFlags DeclaredInstanceFlags =
-            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly;
-
-        // Cached separately per declared type because BlendValuesBackup is private at runtime
-        // AND shadowed (`new`) on TMorphSkin in COM3D2.5!
-        private static readonly FieldInfo MorphBlendValuesBackupField =
-            typeof(TMorph).GetField("BlendValuesBackup", DeclaredInstanceFlags);
-
-#if COM3D25_UNITY_2022
-        private static readonly FieldInfo MorphSkinBlendValuesBackupField =
-            typeof(TMorphSkin).GetField("BlendValuesBackup", DeclaredInstanceFlags);
-#endif
-
         private static readonly FieldInfo StockNpcMaidListField =
             typeof(CharacterMgr).GetField("m_listStockNpcMaid", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
@@ -182,25 +169,6 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             {
                 return 0f;
             }
-        }
-
-        public static float[] GetBlendValuesBackup(TMorph morph)
-        {
-            if (morph == null)
-                return null;
-
-#if COM3D25_UNITY_2022
-            if (morph is TMorphSkin)
-            {
-                return MorphSkinBlendValuesBackupField != null
-                    ? MorphSkinBlendValuesBackupField.GetValue(morph) as float[]
-                    : null;
-            }
-#endif
-
-            return MorphBlendValuesBackupField != null
-                ? MorphBlendValuesBackupField.GetValue(morph) as float[]
-                : null;
         }
 
         public static bool IsMorphAlive(TMorph morph)

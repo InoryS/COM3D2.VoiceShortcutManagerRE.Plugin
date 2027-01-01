@@ -77,7 +77,7 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
 
             PatchBlendPrefix(
                 AccessTools.Method(typeof(TMorph), "FixFixBlendValues", Type.EmptyTypes),
-                fixBlendPrefix,
+                AccessTools.Method(typeof(ShapeKeyHarmonyPatches), nameof(OnFixFixBlendValuesPrefix)),
                 "TMorph.FixFixBlendValues()");
 
             PatchBlendPrefix(
@@ -287,6 +287,13 @@ namespace COM3D2.VoiceShortcutManagerRE.Plugin.ShapeKeys
             ShapeKeyManager mgr = _activeManager;
             if (mgr != null && __instance != null && __instance.maid != null)
                 mgr.OnMaidPropsOrMaskChanged(__instance.maid);
+        }
+
+        // FixFixBlendValues dispatches zero or more FixBlendValues calls. Only the latter
+        // can satisfy a queued mesh update.
+        private static void OnFixFixBlendValuesPrefix(TMorph __instance)
+        {
+            _activeManager?.OnFixBlendValuesPrefix(__instance, false, updatesMesh: false);
         }
 
         // Hot-path Prefix ONLY (no Postfix) so active voice overrides cleanly override
